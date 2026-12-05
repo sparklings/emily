@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Removed the standalone gray cancel button next to the running status pill badge and integrated a compact `✕` cancel button directly inside the end of the `실행 중 X.Xs` pill badge.
 * **Timestamp-Preserving Literal Translation Mode (#21)**:
   * When the Proofreading `Strip timestamps` (`타임스탬프 삭제`) toggle is OFF and a note contains timestamps, translation now preserves original line breaks without reflowing/merging lines and prioritizes literal 1:1 line-by-line translation.
+* **FreeLLMAPI Technical Guide & Documentation Synchronization**:
+  * Updated `docs/freellmapi-technical-guide.md`, `README.md`, `docs/README.md`, `docs/01-quick-start.md`, `docs/02-ai-providers-setup.md`, `docs/07-troubleshooting.md`, `llms.txt`, and `docs/llms.txt` to match the latest `tashfeenahmed/freellmapi` release (87 free providers, 736 model families, 1,313 endpoints, ~10.1B tokens/month, 7 routing strategies + `fusion`, `/v1/messages` / `/v1beta` / `/mcp` surfaces, Ed25519 signed catalog sync, default port `3001`, `freellmapi-...` unified key, `server/dist/index.js`, and `server/data/freeapi.db`).
 
 ---
 

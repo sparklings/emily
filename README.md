@@ -22,7 +22,7 @@ The formal project name is **Assistant Emily**, and the Obsidian Community Plugi
 * **Markdown & OFM Syntax Token Masking**: Internal WikiLinks (`[[Note]]`), hashtags (`#tag`), LaTeX math (`$...$`), callouts (`> [!note]`), and chapter timestamps (`TOCTIME`) are isolated into dedicated placeholders prior to LLM processing to protect document structure and links.
 * **Context-Aware Professional Translation & Tone Alignment**: Supports Full Document Translation (default), Selection-Scoped Translation, and Paragraph Bilingual Parallel Alignment (1:1 sentence comparison) with consistent tone rewrites (Academic, Polite, Friendly).
 * **Video Clipping Note Partitioning & 1,800-Character Smart Chunking**: Retains Pre-Transcript metadata (video embeds, timestamps, contact lists) with original line breaks intact; only strips timestamps in subtitle transcripts and reflows fragmented speech into coherent paragraphs.
-* **FreeLLMAPI & Device-Profile Management**: Built exclusively for **FreeLLMAPI** (34+ free providers, 635 endpoints, ~7.4B tokens/month) with isolated machine-level device profiles to eliminate cloud vault (OneDrive, iCloud, Obsidian Sync) configuration collisions.
+* **FreeLLMAPI & Device-Profile Management**: Built exclusively for **FreeLLMAPI** (87 free providers, 1,313 endpoints, ~10.1B tokens/month) with isolated machine-level device profiles to eliminate cloud vault (OneDrive, iCloud, Obsidian Sync) configuration collisions.
 
 ---
 
@@ -39,7 +39,7 @@ Assistant Emily provides comprehensive, step-by-step user manuals and technical 
 | **Part 5** | [Video Clipping & Transcripts](docs/05-video-clipping-and-transcripts.md) | Pre-transcript metadata lock, subtitle cleaning, H3 sub-titles, STT disambiguation |
 | **Part 6** | [OFM Syntax Masking & Safety](docs/06-syntax-masking-and-safety.md) | 10-element UUID token taxonomy, TOCTIME chapter locking, OFM self-healing |
 | **Part 7** | [Troubleshooting & FAQ](docs/07-troubleshooting.md) | Diagnostics, 502/413 error remedies, hotkey customization, and frequently asked questions |
-| **Tech 1** | [FreeLLMAPI Architecture & Integration](docs/freellmapi-technical-guide.md) | 34 provider & 635 endpoint architecture analysis, fallback routing |
+| **Tech 1** | [FreeLLMAPI Architecture & Integration](docs/freellmapi-technical-guide.md) | 87 provider & 1,313 endpoint architecture analysis, fallback routing & Fusion |
 | **Tech 2** | [OFM Syntax Masking Pipeline](docs/markdown-syntax-masking-pipeline-technical-guide.md) | Regex UUID token taxonomy, token preservation, self-healing normalization |
 | **Index** | [Documentation Hub (README.md)](docs/README.md) | Complete documentation index, reading roadmap, and architecture overview |
 
@@ -55,8 +55,8 @@ Assistant Emily is officially released on the [Obsidian Community Plugins Direct
 
 ### 2) FreeLLMAPI Configuration
 Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
-* **API Base URL**: `https://api.freellmapi.com/v1` (or local instance `http://localhost:3000/v1`)
-* **API Key**: Enter your FreeLLMAPI key (`flm_...`)
+* **API Base URL**: `https://api.freellmapi.com/v1` (or self-hosted local instance `http://localhost:3001/v1`)
+* **API Key**: Enter your FreeLLMAPI unified key (`freellmapi-...`)
 * **Model**: Enter your preferred model (e.g. `dots-3-note-preview:free`, `gemini-2.5-flash`, `deepseek-chat`)
 * Click **[Test connection]** to verify online status.
 
@@ -130,4 +130,4 @@ Assistant Emily is open-source software licensed under the [MIT License](LICENSE
 
 ## 🇰🇷 한국어 요약 안내 (Korean Summary)
 
-Assistant Emily는 옵시디언 데스크톱 환경에서 위키링크, 태그, 수식, 콜아웃 등 옵시디언 고유 문법 요소를 토큰 마스킹으로 보호하며 AI 번역과 교열을 수행하는 공식 커뮤니티 플러그인입니다. FreeLLMAPI 전용으로 설계되어 34개 이상의 무료 LLM(월 74억 토큰)을 완전 무료로 제공합니다. 단계별 한국어 사용자 매뉴얼 및 가이드는 [/docs 문서 모음](docs/README.md) 및 [GitHub Wiki](https://github.com/sparklings/emily/wiki)에서 확인하실 수 있습니다.
+Assistant Emily는 옵시디언 데스크톱 환경에서 위키링크, 태그, 수식, 콜아웃 등 옵시디언 고유 문법 요소를 토큰 마스킹으로 보호하며 AI 번역과 교열을 수행하는 공식 커뮤니티 플러그인입니다. FreeLLMAPI 전용으로 설계되어 87개 무료 LLM 프로바이더(1,313개 엔드포인트, 월 약 101억 토큰)를 완전 무료로 제공합니다. 단계별 한국어 사용자 매뉴얼 및 가이드는 [/docs 문서 모음](docs/README.md) 및 [GitHub Wiki](https://github.com/sparklings/emily/wiki)에서 확인하실 수 있습니다.

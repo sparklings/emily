@@ -54,7 +54,7 @@ flowchart TD
 ### [제2편: FreeLLMAPI 연동 및 기기별 프로필 설정 매뉴얼](02-ai-providers-setup.md)
 * **대상**: FreeLLMAPI를 연결하고 멀티 디바이스 환경을 구축하려는 사용자
 * **핵심 내용**:
-  * FreeLLMAPI(34개 이상 무료 LLM 통합 프록시) 전용 연결 가이드
+  * FreeLLMAPI(87개 무료 LLM 통합 프록시) 전용 연결 가이드
   * 무제한 제로 비용 모델 선택 및 연결 헬스 체크
   * Obsidian Sync / 클라우드 볼트 동기화 시 설정 충돌을 방지하는 **기기 프로필(Device Profile)** 운용법
 
@@ -111,7 +111,7 @@ flowchart TD
 ## 🔬 심층 기술 가이드 (Technical Guides)
 
 * ### [FreeLLMAPI 아키텍처 및 연동 기술 가이드](freellmapi-technical-guide.md)
-  * **핵심 내용**: 34개 무료 프로바이더, 635개 엔드포인트의 통합 연동 분석 및 고가용성 장애 극복 설계
+  * **핵심 내용**: 87개 무료 프로바이더, 1,313개 엔드포인트(월 약 101억 토큰) 통합 연동 분석 및 고가용성 장애 극복·Fusion 설계
 * ### [OFM 무손실 문법 마스킹 파이프라인 엔지니어링 가이드](markdown-syntax-masking-pipeline-technical-guide.md)
   * **핵심 내용**: 정규식 기반 UUID 토큰 치환, 토큰 텍사노미, LLM 자율 복구 정규화 엔진의 내부 아키텍처
 
