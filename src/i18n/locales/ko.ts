@@ -287,7 +287,7 @@ export const ko: TranslationStrings = {
     reviewResult: '대조 검토 ↗',
     copyResult: '복사 ⎘',
     resultCopied: '결과 텍스트를 클립보드에 복사했습니다.',
-    openResultFile: '파일 열기: {file} ↗',
+    openResultFile: '파일 열기 ↗',
     proofreading: '교열',
     proofreadScope: '교열 검사 항목',
     spelling: '맞춤법 검사',

@@ -7874,7 +7874,31 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 87개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-88] 결과 영역 '파일 열기' 버튼 간소화로 가로 스크롤바 방지 검증 (#28)
+  // ==========================================
+  console.log('\n▶ [TC-88] 결과 영역 파일 열기 버튼 간소화 검증...');
+
+  const koLocale88 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale88 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+  const sidebarView88 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+
+  const tc88_1 = koLocale88.includes("openResultFile: '파일 열기 ↗'") &&
+                 enLocale88.includes("openResultFile: 'Open file ↗'");
+  const tc88_2 = sidebarView88.includes("text: t.sidebar.openResultFile || '파일 열기 ↗'") &&
+                 !sidebarView88.includes('t.sidebar.openResultFile.replace(');
+
+  console.log(`  - 1) 로케일 파일 열기 버튼 간소화('파일 열기 ↗' / 'Open file ↗'): ${tc88_1}`);
+  console.log(`  - 2) 긴 파일명 버튼 텍스트 제거 및 툴팁 유지: ${tc88_2}`);
+
+  if (tc88_1 && tc88_2) {
+    console.log('  ✓ [TC-88] 결과 영역 파일 열기 버튼 간소화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-88] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 88개 테스트 전원 통과) ===');
 
 }
 

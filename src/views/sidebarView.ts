@@ -2510,10 +2510,10 @@ export class EmilySidebarView extends ItemView {
       if (session.targetPath) {
         const outputFileName = session.targetPath.split('/').pop() || session.targetPath;
         const openFileBtn = actionsRow.createEl('button', {
-          text: t.sidebar.openResultFile ? t.sidebar.openResultFile.replace('{file}', outputFileName) : `파일 열기: ${outputFileName} ↗`,
+          text: t.sidebar.openResultFile || '파일 열기 ↗',
           cls: 'emily-session-action-btn emily-reopen-modal-btn emily-session-output-file'
         });
-        openFileBtn.setAttribute('title', t.sidebar.openCreatedFileTooltip);
+        openFileBtn.setAttribute('title', `${t.sidebar.openCreatedFileTooltip}: ${outputFileName}`);
         openFileBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           void this.openFileInTargetPane(session.targetPath!, session.filePath);

@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Simplified `Open file ↗` Result Action Button (#28)**:
+  * Shortened the result action button from `파일 열기: {file} ↗` (`Open file: {file} ↗`) to `파일 열기 ↗` (`Open file ↗`) matching `대조 검토 ↗` and `복사 ⎘`, preventing horizontal overflow/scrollbar in the sidebar while keeping the full output filename in the button's `title` tooltip.
 * **Flexible Whitespace Matching for Bold Timestamp Delimiters (#27)**:
   * Updated `MarkdownFormatter.preserveTimestampLineBreaks()` to match optional whitespace (`\s*`) between timestamp cores (`**0:26**`, `0:26`, `[00:26]`) and delimiters (`·`, `:`, `-`), ensuring line-break restoration succeeds even after `fixEastAsianBoldSpacing()` strips spaces before `·`.
 * **Reading View Paragraph Separation for Preserved Timestamps (#26)**:

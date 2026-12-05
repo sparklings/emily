@@ -287,7 +287,7 @@ export const en: TranslationStrings = {
     reviewResult: 'Review ↗',
     copyResult: 'Copy ⎘',
     resultCopied: 'Result text copied to clipboard.',
-    openResultFile: 'Open file: {file} ↗',
+    openResultFile: 'Open file ↗',
     proofreading: 'Proofreading',
     proofreadScope: 'Proofreading Options',
     spelling: 'Spelling Check',
