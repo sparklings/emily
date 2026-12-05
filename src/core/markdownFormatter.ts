@@ -1011,37 +1011,38 @@ export class MarkdownFormatter {
   static preserveTimestampLineBreaks(originalMarkdown: string, translatedMarkdown: string): string {
     if (!originalMarkdown || !translatedMarkdown) return translatedMarkdown;
 
-    const lineStartTsRegex = /^[ \t]*([-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?\s*(?:[·•・:–—\-|]|&middot;)?)/gm;
-    const bulletTimestamps = new Set<string>();
-    const plainTimestamps = new Set<string>();
+    const lineStartTsRegex = /^[ \t]*([-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?)\s*([·•・:–—\-|]|&middot;)?/gm;
+    const bulletPatterns = new Set<string>();
+    const plainPatterns = new Set<string>();
+    const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
     let match: RegExpExecArray | null;
     while ((match = lineStartTsRegex.exec(originalMarkdown)) !== null) {
       const bullet = match[1];
-      const ts = match[2].trim();
-      if (!ts) continue;
+      const core = match[2].trim();
+      if (!core) continue;
+      const delim = match[3] ? `\\s*${escapeRegex(match[3])}` : '';
+      const pattern = `${escapeRegex(core)}${delim}`;
       if (bullet) {
-        bulletTimestamps.add(`${bullet.trim()} ${ts}`);
+        bulletPatterns.add(`${escapeRegex(bullet.trim())}\\s+${pattern}`);
       } else {
-        plainTimestamps.add(ts);
+        plainPatterns.add(pattern);
       }
     }
 
     let result = translatedMarkdown;
 
-    if (plainTimestamps.size > 0) {
-      const sortedPlain = Array.from(plainTimestamps).sort((a, b) => b.length - a.length);
-      const escapedPlain = sortedPlain.map((ts) => ts.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-      const tsGroup = escapedPlain.join('|');
+    if (plainPatterns.size > 0) {
+      const tsGroup = Array.from(plainPatterns).sort((a, b) => b.length - a.length).join('|');
       // 1) 문장 중간에 개행 없이 붙은 경우: 앞 공백 제거 후 \n\n 삽입
       result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${tsGroup})(?=\\s|$)`, 'g'), '$1\n\n$2');
       // 2) 단일 \n으로만 분리되어 읽기 모드에서 한 문단으로 뭉치는 경우: \n\n으로 확장
       result = result.replace(new RegExp(`([^\\r\\n])\\r?\\n[ \\t]*(${tsGroup})(?=\\s|$)`, 'g'), '$1\n\n$2');
     }
 
-    if (bulletTimestamps.size > 0) {
-      const sortedBullet = Array.from(bulletTimestamps).sort((a, b) => b.length - a.length);
-      const escapedBullet = sortedBullet.map((ts) => ts.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-      result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${escapedBullet.join('|')})(?=\\s|$)`, 'g'), '$1\n$2');
+    if (bulletPatterns.size > 0) {
+      const bulletGroup = Array.from(bulletPatterns).sort((a, b) => b.length - a.length).join('|');
+      result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${bulletGroup})(?=\\s|$)`, 'g'), '$1\n$2');
     }
 
     return result;

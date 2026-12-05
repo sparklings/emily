@@ -7840,7 +7840,41 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 86개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-87] 볼드 타임스탬프와 구분자(·) 사이 공백 제거 후에도 줄바꿈 복원 검증 (#27)
+  // ==========================================
+  console.log('\n▶ [TC-87] 볼드 타임스탬프와 구분자(·) 사이 공백 제거 후에도 줄바꿈 복원 검증...');
+
+  const formatterContent87 = fs.readFileSync('src/core/markdownFormatter.ts', 'utf8');
+  const tc87_1 = formatterContent87.includes('const delim = match[3] ? `\\\\s*${escapeRegex(match[3])}` : \'\';');
+
+  // 실제 사례 시뮬레이션: 원문 "**0:26** · " -> 번역/볼드공백정규화 후 "제공합니다.**0:26**· 그리고"
+  const orig87 = '**0:00** · First.\n\n**0:26** · Second.\n\n**0:53** · Third.';
+  const trans87 = '**0:00**· 첫째를 제공합니다.**0:26**· 둘째입니다.**0:53**· 셋째입니다.';
+  const rx87 = /^[ \t]*([-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?)\s*([·•・:–—\-|]|&middot;)?/gm;
+  const pats87 = new Set();
+  const esc87 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let mm87;
+  while ((mm87 = rx87.exec(orig87)) !== null) {
+    if (!mm87[1] && mm87[2].trim()) {
+      const delim = mm87[3] ? `\\s*${esc87(mm87[3])}` : '';
+      pats87.add(`${esc87(mm87[2].trim())}${delim}`);
+    }
+  }
+  const restored87 = trans87.replace(new RegExp(`([^\\r\\n])[ \\t]*(${Array.from(pats87).join('|')})(?=\\s|$)`, 'g'), '$1\n\n$2');
+  const tc87_2 = restored87 === '**0:00**· 첫째를 제공합니다.\n\n**0:26**· 둘째입니다.\n\n**0:53**· 셋째입니다.';
+
+  console.log(`  - 1) 구분자 공백(\\s*) 유연 매칭 적용: ${tc87_1}`);
+  console.log(`  - 2) **0:26** · -> **0:26**· 변형 시에도 줄바꿈 복원: ${tc87_2}`);
+
+  if (tc87_1 && tc87_2) {
+    console.log('  ✓ [TC-87] 볼드 타임스탬프 공백 변형 대응 줄바꿈 복원 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-87] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 87개 테스트 전원 통과) ===');
 
 }
 

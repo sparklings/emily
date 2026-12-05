@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Flexible Whitespace Matching for Bold Timestamp Delimiters (#27)**:
+  * Updated `MarkdownFormatter.preserveTimestampLineBreaks()` to match optional whitespace (`\s*`) between timestamp cores (`**0:26**`, `0:26`, `[00:26]`) and delimiters (`·`, `:`, `-`), ensuring line-break restoration succeeds even after `fixEastAsianBoldSpacing()` strips spaces before `·`.
 * **Reading View Paragraph Separation for Preserved Timestamps (#26)**:
   * Enhanced `TranslationEngine.restoreTimestampTokenNewlines()` and `MarkdownFormatter.preserveTimestampLineBreaks()` to guarantee `\n\n` before non-bullet line-start timestamps (and `\n` before bulleted timestamps) when `Strip timestamps` is OFF, preventing Obsidian Reading View from collapsing single-newline transcript lines into a single paragraph.
 * **Floating Navigator Bottom Clearance (#25)**:
