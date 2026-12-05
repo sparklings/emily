@@ -12,7 +12,7 @@
 
 ## Core Capabilities
 - Lossless Syntax Masking: 10-element UUID token taxonomy safeguarding Obsidian Flavored Markdown (OFM)
-- FreeLLMAPI Dedicated Integration: 34+ providers, 635 endpoints, ~7.4B tokens/month at zero cost
+- FreeLLMAPI Dedicated Integration: 87 providers, 1,313 endpoints, ~10.1B tokens/month at zero cost
 - Selection and Full Document Translation with 1,800-character Smart Chunking
 - Antigravity-Style Dynamic Workflow: Borderless Thought Stream, Background FIFO Task Queue, and Action-Driven Session Views
 - Side-by-Side Proofreading Diff Modal with interactive line-by-line sync

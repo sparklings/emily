@@ -173,6 +173,18 @@ Analyze the provided Markdown document and generate proofreading suggestions str
   }
 
   /**
+   * 마크다운 본문(또는 마스킹된 텍스트)에 타임스탬프/자막 패턴이 포함되어 있는지 판별합니다.
+   */
+  static hasTimestampPatterns(text: string): boolean {
+    if (!text) return false;
+    return (
+      /__EMILY_TIMESTAMP_\d+__/.test(text) ||
+      /(?:^|\n)[ \t]*(?:[-*+•]\s+)?(?:(?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?)/.test(text) ||
+      /^#{1,4}\s+(?:Transcript|Timestamps|Chapters|스크립트|전사록|자막)\b/im.test(text)
+    );
+  }
+
+  /**
    * 마크다운 번역 및 편집 작업을 위한 시스템 및 유저 프롬프트를 생성합니다.
    * - 출발어/도착어가 동일한 경우 "동일 언어 편집 및 문체 교정" 모드로 전환
    * - 문체(학술/경어/친근), 스타일(직역/균형/의역), 코드 주석 번역 지침 반영
@@ -200,12 +212,20 @@ Analyze the provided Markdown document and generate proofreading suggestions str
     }
 
     // 2. 스타일 (Style: 직역/의역) 지침
+    const preserveTimestampsAndLineBreaks = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(markdownContent);
+
     let styleInstruction = '- 스타일: 균형 잡힌 정제 (원문의 의미를 정확히 유지하면서 자연스럽게 다듬기)';
-    if (options.style === 'literal') {
+    if (preserveTimestampsAndLineBreaks) {
+      styleInstruction = '- 스타일: 직역 중심 원문 충실 (타임스탬프 보존 모드: 의역·요약·문장 재구성을 배제하고 각 줄의 어휘와 어순·의미를 1:1 직역 중심으로 충실하게 번역하십시오)';
+    } else if (options.style === 'literal') {
       styleInstruction = '- 스타일: 직관적 원문 충실 (원문의 어휘와 문장 구조를 가급적 보존하며 다듬기)';
     } else if (options.style === 'natural') {
       styleInstruction = '- 스타일: 유려한 자연스러움 (문맥에 맞추어 유려하고 읽기 쉬운 표현으로 다듬기)';
     }
+
+    const timestampPreservationRule = preserveTimestampsAndLineBreaks
+      ? `\n- [타임스탬프 보존 및 원문 줄바꿈·직역 100% 유지 지침 (필수)]:\n  * 현재 '타임스탬프 삭제' 토글이 OFF 상태입니다. 원문에 포함된 타임스탬프(__EMILY_TIMESTAMP_...__, 0:00, [00:15] 등)를 절대 삭제하지 마십시오.\n  * 절대 여러 줄을 하나의 문단으로 합치거나 줄바꿈을 삭제(Reflow)하지 마십시오! 원문의 모든 줄바꿈(\\n) 위치와 줄 개수를 1:1 그대로 유지하십시오.\n  * 각 줄(Line)은 해당 줄의 내용만 직역 중심으로 1:1 번역하고, 앞뒤 줄과 문장을 합치거나 나누지 마십시오.`
+      : '';
 
     // 동일 언어 편집 모드: 번역 지침 대신 편집 및 문체 정합 지침 사용
     if (isSameLangEdit) {
@@ -215,7 +235,7 @@ Analyze the provided Markdown document and generate proofreading suggestions str
 [편집 지침]
 - 언어: ${sourceLangText} (출발어와 도착어가 동일하므로 언어 변환 없이 편집 및 문체 교정만 수행)
 ${toneInstruction}
-${styleInstruction}
+${styleInstruction}${timestampPreservationRule}
 - [종결어미 및 문체 일관성]:
   지정된 문체(Tone)를 엄격히 준수하여 문서 전체의 어미와 어조를 일관되게 정합화하십시오.
   단, 인용구(> 블록, "..." 인용), 코드 블록(\`\`\`...\`\`\`) 및 인라인 코드(\`...\`), 수식($...$), YAML 프론트매터 내부의 문장은 화자의 원래 발언이나 코드 형식을 유지해야 하므로 종결어미 교정 대상에서 제외하고 원문 그대로 보존하십시오.
@@ -261,7 +281,7 @@ ${styleInstruction}
 - 도착어: ${options.targetLanguage}
 ${toneInstruction}
 ${styleInstruction}
-${codeCommentInstruction}${pureKoreanInstruction}
+${codeCommentInstruction}${pureKoreanInstruction}${timestampPreservationRule}
 - 번역 범위 정책:
   ${
     options.scope === 'selection'
@@ -307,7 +327,7 @@ ${codeCommentInstruction}${pureKoreanInstruction}
       user += `\n[편집자 특별 요청사항]\n${customInstruction.trim()}\n`;
     }
 
-    user += `\n[마크다운 원문]\n${markdownContent}\n\n[출력 원칙]:\n- 원문의 첫 줄부터 시작하는 완성된 ${options.targetLanguage} 마크다운 본문만을 즉시 출력하십시오.${isKoreanTarget ? '\n- 중국어(간체/번체) 및 영어 원문 복사를 배제하고 모든 문장을 100% 순수 한국어로 완역하십시오.' : ''}`;
+    user += `\n[마크다운 원문]\n${markdownContent}\n\n[출력 원칙]:\n- 원문의 첫 줄부터 시작하는 완성된 ${options.targetLanguage} 마크다운 본문만을 즉시 출력하십시오.${isKoreanTarget ? '\n- 중국어(간체/번체) 및 영어 원문 복사를 배제하고 모든 문장을 100% 순수 한국어로 완역하십시오.' : ''}${preserveTimestampsAndLineBreaks ? '\n- [타임스탬프/줄바꿈 보존]: 원문의 타임스탬프와 모든 줄바꿈(\\n)을 삭제하거나 합치지(reflow) 말고, 각 줄을 원문 순서 그대로 직역 중심으로 1:1 번역하십시오.' : ''}`;
 
     return { system, user };
   }

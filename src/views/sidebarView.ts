@@ -75,27 +75,8 @@ export interface RollingSessionData {
   sessionEl?: HTMLElement;
 }
 
-export interface QueuedTask {
-  id: string;
-  createdAt: number;
-  type: 'quick-selection' | 'custom-pipeline';
-  fileName: string;
-  filePath: string;
-  charCount: number;
-  summary: string;
-  run: () => Promise<void>;
-}
-
 export class EmilySidebarView extends ItemView {
   private plugin: EmilyPlugin;
-
-  // Task Queue State
-  public taskQueue: QueuedTask[] = [];
-  public activeTaskId: string | null = null;
-  public activeTaskSummary: string | null = null;
-  public queueContainerEl: HTMLElement | null = null;
-  private activeTaskStartTime: number | null = null;
-  private queueTimerInterval: number | null = null;
 
   // Rolling Sessions State
   private sessionCounter: number = 0;
@@ -147,7 +128,6 @@ export class EmilySidebarView extends ItemView {
   private subTitleEl: HTMLElement | null = null;
   private currentApplyBtn: HTMLButtonElement | null = null;
   private currentStatusBoxEl: HTMLElement | null = null;
-  private currentTextareaEl: HTMLTextAreaElement | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: EmilyPlugin) {
     super(leaf);
@@ -431,119 +411,14 @@ export class EmilySidebarView extends ItemView {
     this.setupKeyboardHandlers();
   }
 
-  // Queue Manager Public API
-  public getTaskQueue(): QueuedTask[] {
-    return [...this.taskQueue];
-  }
-
-  public removeQueuedTask(id: string): boolean {
-    const idx = this.taskQueue.findIndex((t) => t.id === id);
-    if (idx !== -1) {
-      this.taskQueue.splice(idx, 1);
-      this.renderQueueStream();
-      return true;
-    }
-    return false;
-  }
-
-  public clearTaskQueue(): void {
-    this.taskQueue = [];
-    this.renderQueueStream();
-  }
-
-  private startQueueTimer(timerSpan: HTMLElement) {
-    if (this.queueTimerInterval !== null) {
-      window.clearInterval(this.queueTimerInterval);
-    }
-    const update = () => {
-      if (!this.activeTaskStartTime) return;
-      const elapsed = ((Date.now() - this.activeTaskStartTime) / 1000).toFixed(1);
-      timerSpan.setText(` · ${elapsed}s`);
-    };
-    update();
-    this.queueTimerInterval = window.setInterval(update, 200);
-  }
-
-  private stopQueueTimer() {
-    if (this.queueTimerInterval !== null) {
-      window.clearInterval(this.queueTimerInterval);
-      this.queueTimerInterval = null;
-    }
-  }
-
   public onTaskFinished() {
-    this.stopQueueTimer();
     this.isExecuting = false;
-    this.activeTaskId = null;
-    this.activeTaskSummary = null;
     this.currentAbortController = null;
-
-    if (this.taskQueue.length > 0) {
-      const nextTask = this.taskQueue.shift();
-      if (nextTask) {
-        this.activeTaskId = nextTask.id;
-        this.activeTaskSummary = nextTask.summary;
-        this.activeTaskStartTime = Date.now();
-        this.renderQueueStream();
-        void nextTask.run();
-        return;
-      }
-    }
-
     this.lockedTargetFile = null;
     this.lockedTargetView = null;
     this.setFormDisabledState(false);
     if (this.currentApplyBtn) this.currentApplyBtn.disabled = false;
     this.updateTargetDocument();
-    this.renderQueueStream();
-  }
-
-  public renderQueueStream() {
-    if (!this.queueContainerEl) return;
-    this.queueContainerEl.empty();
-    if (this.taskQueue.length === 0 && !this.activeTaskId) {
-      this.stopQueueTimer();
-      this.queueContainerEl.addClass('is-hidden');
-      return;
-    }
-    this.queueContainerEl.removeClass('is-hidden');
-
-    // Active Task row
-    if (this.activeTaskId) {
-      const activeRow = this.queueContainerEl.createDiv({ cls: 'emily-queue-row is-running' });
-      activeRow.createSpan({ text: '● RUNNING', cls: 'emily-queue-badge is-running' });
-      activeRow.createSpan({ text: ` ${this.activeTaskSummary || '작업 실행 중'}`, cls: 'emily-queue-summary' });
-      const timerSpan = activeRow.createSpan({ text: ' · 0.0s', cls: 'emily-queue-timer' });
-      this.startQueueTimer(timerSpan);
-
-      const cancelBtn = activeRow.createEl('button', {
-        cls: 'emily-queue-action-btn is-cancel',
-        text: 'Cancel',
-        attr: { type: 'button', title: '현재 작업 취소' }
-      });
-      cancelBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.currentAbortController) {
-          this.currentAbortController.abort();
-        }
-      });
-    }
-
-    // Queued Tasks rows
-    this.taskQueue.forEach((task) => {
-      const queuedRow = this.queueContainerEl!.createDiv({ cls: 'emily-queue-row is-queued' });
-      queuedRow.createSpan({ text: '◌ QUEUED', cls: 'emily-queue-badge is-queued' });
-      queuedRow.createSpan({ text: ` ${task.summary}`, cls: 'emily-queue-summary' });
-      const dismissBtn = queuedRow.createEl('button', {
-        cls: 'emily-queue-action-btn is-dismiss',
-        text: '✕',
-        attr: { type: 'button', title: '대기열에서 제거' }
-      });
-      dismissBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.removeQueuedTask(task.id);
-      });
-    });
   }
 
   public collapseThoughtStream(statusBoxEl: HTMLElement, durationSeconds: string, statusText: string = 'Thought') {
@@ -685,13 +560,13 @@ export class EmilySidebarView extends ItemView {
       divider.setText(t.sidebar.nextTask);
     }
 
-    // Section 1: 교열 (Proofreading)
-    this.renderProofreadingSection(parent, t);
-
-    // Section 2: 번역 (Translation)
+    // Section 1: 번역 (Translation) - 교열보다 먼저 선택할 수 있도록 최상단 배치
     this.renderTranslationSection(parent, t);
 
-    // Section 3: 편집 (Custom Editor Prompt & LLM Execution)
+    // Section 2: 교열 (Proofreading)
+    this.renderProofreadingSection(parent, t);
+
+    // Section 3: 작업 실행 및 상태 (Action & Status)
     this.renderCustomPromptSection(parent, t);
   }
 
@@ -1139,44 +1014,20 @@ export class EmilySidebarView extends ItemView {
   private renderCustomPromptSection(parent: HTMLElement, t: TranslationKeys) {
     const section = parent.createDiv({ cls: 'emily-custom-prompt-container' });
 
-    // Textarea Wrap (Target Document indicator moved below Apply button)
-    const promptWrap = section.createDiv({ cls: 'emily-textarea-wrap' });
-
-    const textareaEl = promptWrap.createEl('textarea', {
-      cls: 'emily-textarea',
-      attr: {
-        placeholder: t.sidebar.promptPlaceholder
-      }
-    });
-    textareaEl.value = this.customPromptText;
-    // Start Task Button with (Ctrl+Enter) hint and right-aligned character count
+    // Start Task Button
     const applyBtn = section.createEl('button', {
       cls: 'emily-btn-primary',
       attr: {
-        type: 'button'
+        type: 'button',
+        title: t.sidebar.applyBtn
       }
     });
-
-    const updateButtonTooltip = () => {
-      const charCount = `${this.customPromptText.length.toLocaleString()}${t.sidebar.charCountSuffix}`;
-      applyBtn.setAttribute('title', `${t.sidebar.applyBtn} • ${charCount}`);
-    };
-    updateButtonTooltip();
-
-    // Left spacer for perfect centering
-    applyBtn.createSpan({ cls: 'emily-btn-spacer' });
 
     // Center content: Start Task (clean label with sparkle icon)
     const btnCenter = applyBtn.createSpan({ cls: 'emily-btn-center-wrap' });
     const btnIcon = btnCenter.createSpan({ cls: 'emily-btn-sparkle-icon' });
     setIcon(btnIcon, 'sparkles');
     btnCenter.createSpan({ text: t.sidebar.applyBtn, cls: 'emily-btn-main-label' });
-
-    // Far-right content: character count
-    const counterBadge = applyBtn.createSpan({
-      text: `${this.customPromptText.length.toLocaleString()}${t.sidebar.charCountSuffix}`,
-      cls: 'emily-btn-char-counter'
-    });
 
     // Dedicated target document indicator directly below Apply button
     this.promptTargetFileEl = section.createDiv({ cls: 'emily-target-file-indicator is-hidden' });
@@ -1194,43 +1045,13 @@ export class EmilySidebarView extends ItemView {
     });
     this.updateTargetDocument();
 
-    // Task Queue Stream Container (Above Status Box)
-    this.queueContainerEl = section.createDiv({ cls: 'emily-task-queue-stream is-hidden' });
-    this.renderQueueStream();
-
-    // Real-time character count update (without any arbitrary maxlength limit)
-    textareaEl.addEventListener('input', () => {
-      this.customPromptText = textareaEl.value;
-      counterBadge.setText(`${textareaEl.value.length.toLocaleString()}${t.sidebar.charCountSuffix}`);
-      updateButtonTooltip();
-    });
-
-    // Keyboard shortcut (Ctrl+Enter or Cmd+Enter to start task)
-    const handleCtrlEnter = (e: KeyboardEvent) => {
-      const isEnter = e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter';
-      if ((e.ctrlKey || e.metaKey) && isEnter) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        this.customPromptText = textareaEl.value;
-        if (!applyBtn.disabled) {
-          applyBtn.click();
-        }
-      }
-    };
-
-    textareaEl.addEventListener('keydown', handleCtrlEnter, { capture: true });
-    promptWrap.addEventListener('keydown', handleCtrlEnter, { capture: true });
-    section.addEventListener('keydown', handleCtrlEnter, { capture: true });
-
     // Live Status Output Box (Inside current form during execution)
     const statusBoxEl = section.createDiv({ cls: 'emily-status-box' });
     this.currentStatusBoxEl = statusBoxEl;
     this.currentApplyBtn = applyBtn;
-    this.currentTextareaEl = textareaEl;
 
     applyBtn.addEventListener('click', () => {
-      void this.executePipeline(applyBtn, statusBoxEl, textareaEl, t);
+      void this.executePipeline(applyBtn, statusBoxEl, t);
     });
   }
 
@@ -1288,10 +1109,44 @@ export class EmilySidebarView extends ItemView {
     });
   }
 
+  private createRunningStatusHeader(
+    statusBoxEl: HTMLElement,
+    t: TranslationKeys
+  ): { timerTextEl: HTMLElement; cancelBtn: HTMLButtonElement } {
+    const statusHeader = statusBoxEl.createDiv({ cls: 'emily-status-header' });
+    const headerLeft = statusHeader.createDiv({ cls: 'emily-status-header-left' });
+    headerLeft.createSpan({ text: 'Thinking...', cls: 'emily-thought-running-label font-semibold text-xs' });
+
+    const headerRight = statusHeader.createDiv({ cls: 'emily-status-header-right' });
+    const badgeSpan = headerRight.createSpan({ cls: 'emily-badge is-active' });
+    badgeSpan.createSpan({ cls: 'emily-badge-spinner' });
+    badgeSpan.createSpan({ text: t.sidebar.pipelineRunning, cls: 'emily-badge-label' });
+    const timerTextEl = badgeSpan.createSpan({ text: '0.0s', cls: 'emily-timer-text' });
+
+    const cancelLabel = t.sidebar.cancelBtn.replace(/^❌\s*/, '');
+    const cancelBtn = badgeSpan.createEl('button', {
+      text: '✕',
+      cls: 'emily-badge-cancel-btn',
+      attr: {
+        type: 'button',
+        'aria-label': cancelLabel,
+        title: cancelLabel
+      }
+    });
+    cancelBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cancelBtn.disabled = true;
+      if (this.currentAbortController) {
+        this.currentAbortController.abort();
+      }
+    });
+
+    return { timerTextEl, cancelBtn };
+  }
+
   private async executePipeline(
     applyBtn: HTMLButtonElement,
     statusBoxEl: HTMLElement,
-    textareaEl: HTMLTextAreaElement,
     t: TranslationKeys
   ) {
     const targetView = this.lockedTargetView || this.plugin.getTargetMarkdownView();
@@ -1319,10 +1174,7 @@ export class EmilySidebarView extends ItemView {
     );
 
     const hasTranslation = Boolean(this.translationOptions.enabled);
-    if (textareaEl) {
-      this.customPromptText = textareaEl.value;
-    }
-    const promptText = (textareaEl ? textareaEl.value : (this.customPromptText || '')).trim();
+    const promptText = (this.customPromptText || '').trim();
 
     const hasFormatStrip = Boolean(
       this.formatStripOptions.stripBold ||
@@ -1355,29 +1207,9 @@ export class EmilySidebarView extends ItemView {
     }
 
     if (this.isExecuting) {
-      const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const task: QueuedTask = {
-        id: taskId,
-        createdAt: Date.now(),
-        type: 'custom-pipeline',
-        fileName: activeFile.name,
-        filePath: activeFile.path,
-        charCount: currentDoc.length,
-        summary: promptText ? `지시: "${promptText.slice(0, 18)}..." · ${activeFile.name}` : `Pipeline · ${activeFile.name}`,
-        run: async () => {
-          await this.executePipeline(applyBtn, statusBoxEl, textareaEl, t);
-        }
-      };
-      this.taskQueue.push(task);
-      this.renderQueueStream();
-      new Notice(`작업이 대기열에 추가되었습니다 (${this.taskQueue.length}개 대기 중)`);
+      new Notice('이미 다른 작업이 실행 중입니다. 완료 또는 취소 후 다시 시도해 주세요.');
       return;
     }
-
-    const currentTaskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    this.activeTaskId = currentTaskId;
-    this.activeTaskSummary = promptText ? `지시: "${promptText.slice(0, 18)}..." · ${activeFile.name}` : `Pipeline · ${activeFile.name}`;
-    this.renderQueueStream();
 
     void this.persistActiveOptions();
 
@@ -1408,36 +1240,7 @@ export class EmilySidebarView extends ItemView {
     };
 
     statusBoxEl.empty();
-    const statusHeader = statusBoxEl.createDiv({ cls: 'emily-status-header' });
-    const headerLeft = statusHeader.createDiv({ cls: 'emily-status-header-left' });
-    headerLeft.createSpan({ text: 'Thinking...', cls: 'emily-thought-running-label font-semibold text-xs' });
-
-    const headerRight = statusHeader.createDiv({ cls: 'emily-status-header-right' });
-    const badgeSpan = headerRight.createSpan({ cls: 'emily-badge is-active' });
-    badgeSpan.createSpan({ cls: 'emily-badge-spinner' });
-    badgeSpan.createSpan({ text: t.sidebar.pipelineRunning, cls: 'emily-badge-label' });
-    const timerTextEl = badgeSpan.createSpan({ text: '0.0s', cls: 'emily-timer-text' });
-
-    const cancelPipelineBtn = headerRight.createEl('button', {
-      cls: 'emily-btn-secondary emily-pipeline-cancel-btn',
-      attr: {
-        type: 'button',
-        'aria-label': t.sidebar.cancelBtn,
-        title: t.sidebar.cancelBtn
-      }
-    });
-    cancelPipelineBtn.createSpan({ text: '✕', cls: 'emily-cancel-icon' });
-    cancelPipelineBtn.createSpan({
-      text: t.sidebar.cancelBtn.replace(/^❌\s*/, ''),
-      cls: 'emily-pipeline-cancel-text'
-    });
-    cancelPipelineBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      cancelPipelineBtn.disabled = true;
-      if (this.currentAbortController) {
-        this.currentAbortController.abort();
-      }
-    });
+    const { timerTextEl } = this.createRunningStatusHeader(statusBoxEl, t);
 
     const timelineContainer = statusBoxEl.createDiv({ cls: 'emily-timeline-steps' });
     const createStepNode = (id: string, title: string, desc: string, status: 'is-active' | 'is-pending' = 'is-pending') => {
@@ -1529,7 +1332,8 @@ export class EmilySidebarView extends ItemView {
           style: this.translationOptions.style || this.plugin.settings.defaultTranslationStyle,
           translateCodeComments: this.translationOptions.translateCodeComments ?? this.plugin.settings.defaultTranslateCodeComments,
           formatStripOptions: { ...this.formatStripOptions },
-          autoProofreadKoreanBold: this.plugin.settings.autoProofreadKoreanBold !== false
+          autoProofreadKoreanBold: this.plugin.settings.autoProofreadKoreanBold !== false,
+          removeTimestamps: Boolean(this.proofreadOptions.removeTimestamps)
         };
 
         const transResult = await transEngine.runTranslation(
@@ -1543,7 +1347,7 @@ export class EmilySidebarView extends ItemView {
                 step2,
                 'active',
                 langTitle,
-                t.sidebar.runningChunkDesc.replace('{op}', opLabel).replace('{current}', String(current)).replace('{total}', String(total)),
+                t.sidebar.runningChunkDesc.replace('{op}', opLabel),
                 sameLangBadge,
                 `[${current}/${total}]`
               );
@@ -1605,7 +1409,6 @@ export class EmilySidebarView extends ItemView {
         );
 
         stopPipelineTimer();
-        cancelPipelineBtn.remove();
         const badgeEl = statusBoxEl.querySelector('.emily-badge') as HTMLElement;
         if (badgeEl) {
           badgeEl.className = 'emily-badge is-done';
@@ -1705,7 +1508,6 @@ export class EmilySidebarView extends ItemView {
           );
 
           stopPipelineTimer();
-          cancelPipelineBtn.remove();
           const badgeEl = statusBoxEl.querySelector('.emily-badge') as HTMLElement;
           if (badgeEl) {
             badgeEl.className = 'emily-badge is-done';
@@ -1743,7 +1545,6 @@ export class EmilySidebarView extends ItemView {
           );
 
           stopPipelineTimer();
-          cancelPipelineBtn.remove();
           const badgeEl = statusBoxEl.querySelector('.emily-badge') as HTMLElement;
           if (badgeEl) {
             badgeEl.className = 'emily-badge is-done';
@@ -1931,7 +1732,6 @@ export class EmilySidebarView extends ItemView {
         );
 
         stopPipelineTimer();
-        cancelPipelineBtn.remove();
         const badgeEl = statusBoxEl.querySelector('.emily-badge') as HTMLElement;
         if (badgeEl) {
           badgeEl.className = 'emily-badge is-done';
@@ -1982,6 +1782,20 @@ export class EmilySidebarView extends ItemView {
           badgeEl.createSpan({ text: t.sidebar.pipelineCancelled });
           const elapsed = ((Date.now() - pipelineStartTime) / 1000).toFixed(1);
           badgeEl.createSpan({ cls: 'emily-timer-text', text: `${elapsed}s` });
+          const closeBadgeBtn = badgeEl.createEl('button', {
+            text: '✕',
+            cls: 'emily-badge-cancel-btn',
+            attr: {
+              type: 'button',
+              'aria-label': t.common.close,
+              title: t.common.close
+            }
+          });
+          closeBadgeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            statusBoxEl.removeClass('is-visible');
+            statusBoxEl.empty();
+          });
         }
 
         const activeStep = statusBoxEl.querySelector('.emily-timeline-step.is-active') as HTMLElement;
@@ -1989,24 +1803,11 @@ export class EmilySidebarView extends ItemView {
           this.updateTimelineStep(activeStep, 'warning', undefined, t.sidebar.pipelineCancelled);
         }
 
-        if (cancelPipelineBtn) {
-          cancelPipelineBtn.textContent = `✕ ${t.common.close}`;
-          cancelPipelineBtn.disabled = false;
-          cancelPipelineBtn.onclick = (e) => {
-            e.stopPropagation();
-            statusBoxEl.removeClass('is-visible');
-            statusBoxEl.empty();
-          };
-        }
-
         this.onTaskFinished();
         new Notice(t.sidebar.cancelSuccess);
         return;
       }
 
-      if (cancelPipelineBtn) {
-        cancelPipelineBtn.remove();
-      }
       this.currentAbortController = null;
       const rawMsg = err instanceof Error ? err.message : String(err);
       console.error('[Assistant Emily] 작업 실패 (Pipeline execution failed):', rawMsg);
@@ -2110,7 +1911,7 @@ export class EmilySidebarView extends ItemView {
           statusBoxEl.parentElement.insertBefore(newStatusBoxEl, statusBoxEl.nextSibling);
         }
 
-        void this.executePipeline(applyBtn, newStatusBoxEl, textareaEl, t);
+        void this.executePipeline(applyBtn, newStatusBoxEl, t);
       });
 
       // [작업 취소] 핸들러: 임시 파일 삭제 및 상태 초기화
@@ -2709,10 +2510,10 @@ export class EmilySidebarView extends ItemView {
       if (session.targetPath) {
         const outputFileName = session.targetPath.split('/').pop() || session.targetPath;
         const openFileBtn = actionsRow.createEl('button', {
-          text: t.sidebar.openResultFile ? t.sidebar.openResultFile.replace('{file}', outputFileName) : `파일 열기: ${outputFileName} ↗`,
+          text: t.sidebar.openResultFile || '파일 열기 ↗',
           cls: 'emily-session-action-btn emily-reopen-modal-btn emily-session-output-file'
         });
-        openFileBtn.setAttribute('title', t.sidebar.openCreatedFileTooltip);
+        openFileBtn.setAttribute('title', `${t.sidebar.openCreatedFileTooltip}: ${outputFileName}`);
         openFileBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           void this.openFileInTargetPane(session.targetPath!, session.filePath);
@@ -3342,36 +3143,16 @@ export class EmilySidebarView extends ItemView {
       isSameLangEdit,
       tone: this.plugin.settings.defaultTranslationTone || 'academic',
       style: this.plugin.settings.defaultTranslationStyle || 'balanced',
-      translateCodeComments: Boolean(this.plugin.settings.defaultTranslateCodeComments)
+      translateCodeComments: Boolean(this.plugin.settings.defaultTranslateCodeComments),
+      removeTimestamps: Boolean(this.proofreadOptions.removeTimestamps)
     };
 
     const cleanSelected = selectedText.trimEnd();
 
-    // If already executing, enqueue into background Task Queue
     if (this.isExecuting) {
-      const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const task: QueuedTask = {
-        id: taskId,
-        createdAt: Date.now(),
-        type: 'quick-selection',
-        fileName: activeFile.name,
-        filePath: activeFile.path,
-        charCount: cleanSelected.length,
-        summary: `Selection (${cleanSelected.length.toLocaleString()}자) · ${activeFile.name}`,
-        run: async () => {
-          await this.executeQuickSelectionTranslation(editor, view, selectedText);
-        }
-      };
-      this.taskQueue.push(task);
-      this.renderQueueStream();
-      new Notice(`작업이 대기열에 추가되었습니다 (${this.taskQueue.length}개 대기 중)`);
+      new Notice('이미 다른 작업이 실행 중입니다. 완료 또는 취소 후 다시 시도해 주세요.');
       return;
     }
-
-    const currentTaskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    this.activeTaskId = currentTaskId;
-    this.activeTaskSummary = `Selection (${cleanSelected.length.toLocaleString()}자) · ${activeFile.name}`;
-    this.renderQueueStream();
 
     // 2. 에디터 선택 영역 직하단에 실시간 인라인 상태 블록 삽입
     const statusTemplate = t.commands.quickTranslateInlineStatus || '⏳ **[Assistant Emily] {lang} 번역 진행 중...** ';
@@ -3404,38 +3185,8 @@ export class EmilySidebarView extends ItemView {
       statusBoxEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 50);
 
-    // 사이드바 상태 헤더 (실행 뱃지 + 타이머 + 작업 취소 버튼)
-    const statusHeader = statusBoxEl.createDiv({ cls: 'emily-status-header' });
-    const headerLeft = statusHeader.createDiv({ cls: 'emily-status-header-left' });
-    headerLeft.createSpan({ text: 'Thinking...', cls: 'emily-thought-running-label font-semibold text-xs' });
-
-    const headerRight = statusHeader.createDiv({ cls: 'emily-status-header-right' });
-    const badgeSpan = headerRight.createSpan({ cls: 'emily-badge is-active' });
-    badgeSpan.createSpan({ cls: 'emily-badge-spinner' });
-    badgeSpan.createSpan({ text: t.sidebar.pipelineRunning, cls: 'emily-badge-label' });
-    const timerTextEl = badgeSpan.createSpan({ text: '0.0s', cls: 'emily-timer-text' });
-
-    // 작업 취소 버튼 (Cancel Pipeline Button)
-    const cancelPipelineBtn = headerRight.createEl('button', {
-      cls: 'emily-btn-secondary emily-pipeline-cancel-btn',
-      attr: {
-        type: 'button',
-        'aria-label': t.sidebar.cancelBtn,
-        title: t.sidebar.cancelBtn
-      }
-    });
-    cancelPipelineBtn.createSpan({ text: '✕', cls: 'emily-cancel-icon' });
-    cancelPipelineBtn.createSpan({
-      text: t.sidebar.cancelBtn.replace(/^❌\s*/, ''),
-      cls: 'emily-pipeline-cancel-text'
-    });
-    cancelPipelineBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      cancelPipelineBtn.disabled = true;
-      if (this.currentAbortController) {
-        this.currentAbortController.abort();
-      }
-    });
+    // 사이드바 상태 헤더 (실행 뱃지 + 타이머 + 통합 X 취소 버튼)
+    const { timerTextEl } = this.createRunningStatusHeader(statusBoxEl, t);
 
     // 타임라인 스텝 렌더링
     const timelineContainer = statusBoxEl.createDiv({ cls: 'emily-timeline-steps' });
@@ -3479,7 +3230,7 @@ export class EmilySidebarView extends ItemView {
               step2,
               'active',
               `LLM ${opLabel} (${effectiveSrc} ➔ ${targetLang})`,
-              t.sidebar.runningChunkDesc.replace('{op}', opLabel).replace('{current}', String(current)).replace('{total}', String(total)),
+              t.sidebar.runningChunkDesc.replace('{op}', opLabel),
               undefined,
               `[${current}/${total}]`
             );
@@ -3517,8 +3268,6 @@ export class EmilySidebarView extends ItemView {
         badgeEl.createSpan({ text: t.sidebar.pipelineDone });
         badgeEl.createSpan({ cls: 'emily-timer-text', text: `${((Date.now() - pipelineStartTime) / 1000).toFixed(1)}s` });
       }
-
-      cancelPipelineBtn.remove();
 
       // 6. 사이드바 히스토리 세션 카드 생성 및 동기화
       this.finalizeCompletedSession({
@@ -3566,9 +3315,6 @@ export class EmilySidebarView extends ItemView {
 
         // B. 사이드바 상태 취소로 전환
         const elapsed = ((Date.now() - pipelineStartTime) / 1000).toFixed(1);
-        if (cancelPipelineBtn) {
-          cancelPipelineBtn.remove();
-        }
         this.collapseThoughtStream(statusBoxEl, elapsed, 'Cancelled');
         this.onTaskFinished();
         new Notice(t.sidebar.cancelSuccess);
@@ -3576,7 +3322,6 @@ export class EmilySidebarView extends ItemView {
       }
 
       // [오류 발생 시]
-      cancelPipelineBtn.remove();
       this.currentAbortController = null;
       const rawMsg = err instanceof Error ? err.message : String(err);
       console.error('[Assistant Emily] Quick selection translation failed:', rawMsg);

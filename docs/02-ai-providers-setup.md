@@ -11,7 +11,7 @@ order: 2
 
 # [제2편] FreeLLMAPI 연동 및 기기별 프로필 설정 매뉴얼
 
-> **Assistant Emily** 는 **FreeLLMAPI** 전용으로 설계된 AI 마크다운 페어 어시스턴트입니다. 전 세계 34개 이상의 무료 LLM(월 약 74억 토큰, 635개 엔드포인트)을 단 하나의 키로 제로 비용에 활용하며, 여러 기기를 오가며 작업할 때 설정 충돌 없이 최적화하는 기기별 프로필 관리법을 안내합니다.
+> **Assistant Emily** 는 **FreeLLMAPI** 전용으로 설계된 AI 마크다운 페어 어시스턴트입니다. 전 세계 87개 무료 LLM 프로바이더(월 약 101억 토큰, 1,313개 엔드포인트)를 단 하나의 키로 제로 비용에 활용하며, 여러 기기를 오가며 작업할 때 설정 충돌 없이 최적화하는 기기별 프로필 관리법을 안내합니다.
 
 ---
 
@@ -42,11 +42,11 @@ flowchart TD
 
 1. **엔드포인트 준비**:
    * 공식 클라우드 엔드포인트: `https://api.freellmapi.com/v1`
-   * 로컬 자체 호스팅(Docker): `http://localhost:3000/v1`
+   * 로컬 자체 호스팅(Docker / 데스크톱 앱): `http://localhost:3001/v1`
 2. **설정값 입력**:
    * 옵시디언 `설정 > Assistant Emily > AI 프로바이더` 로 이동합니다.
    * **API Base URL**: `https://api.freellmapi.com/v1` 입력
-   * **API Key**: 발급받은 FreeLLMAPI 인증 키(`flm_...`) 입력
+   * **API Key**: 발급받은 FreeLLMAPI 통합 인증 키(`freellmapi-...`) 입력
    * **Model Name**: 원하는 모델을 입력합니다.
      * `dots-3-note-preview:free` (노트 요약 및 가벼운 번역에 최적)
      * `gemini-2.5-flash` (초고속 응답 속도 및 장문 컨텍스트 처리)
@@ -69,7 +69,7 @@ flowchart TD
     Sync["동기화 볼트 (data.json)"]
     subgraph D1 ["데스크톱 A (Office Desktop)"]
         A_ID["기기 ID: PC-DESK-01"]
-        A_Conf["프로필: FreeLLMAPI 로컬 도커<br/>http://localhost:3000/v1"]
+        A_Conf["프로필: FreeLLMAPI 로컬 도커<br/>http://localhost:3001/v1"]
     end
 
     subgraph D2 ["노트북 B (Travel Laptop)"]

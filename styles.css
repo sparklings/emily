@@ -898,112 +898,6 @@ select.emily-select-input {
   color: var(--text-accent);
 }
 
-/* Antigravity Minimal Task Queue Stream */
-.emily-task-queue-stream {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  margin-top: 4px;
-  margin-bottom: 2px;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-
-.emily-task-queue-stream.is-hidden {
-  display: none;
-}
-
-.emily-queue-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 6px;
-  font-size: 11px;
-  font-family: var(--font-monospace);
-  line-height: 1.4;
-  border-radius: 4px;
-  background: transparent;
-  border: none;
-  transition: background-color 0.15s ease;
-  min-width: 0;
-}
-
-.emily-queue-row:hover {
-  background-color: var(--background-modifier-hover);
-}
-
-.emily-queue-row.is-running {
-  color: var(--text-normal);
-}
-
-.emily-queue-row.is-queued {
-  color: var(--text-muted);
-}
-
-.emily-queue-badge {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  flex-shrink: 0;
-}
-
-.emily-queue-badge.is-running {
-  color: var(--interactive-accent);
-}
-
-.emily-queue-badge.is-queued {
-  color: var(--text-faint);
-}
-
-.emily-queue-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.emily-queue-timer {
-  font-size: 10.5px;
-  color: var(--text-faint);
-  flex-shrink: 0;
-}
-
-.emily-queue-action-btn {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  cursor: pointer;
-  padding: 1px 5px;
-  font-size: 10.5px;
-  border-radius: 3px;
-  flex-shrink: 0;
-  line-height: 1.2;
-  transition: color 0.15s ease, background-color 0.15s ease;
-}
-
-.emily-queue-action-btn.is-cancel {
-  color: var(--text-muted);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.emily-queue-action-btn.is-cancel:hover {
-  color: var(--text-error, #e5534b);
-  border-color: var(--text-error, #e5534b);
-}
-
-.emily-queue-action-btn.is-dismiss {
-  color: var(--text-faint);
-  font-weight: 700;
-}
-
-.emily-queue-action-btn.is-dismiss:hover {
-  color: var(--text-error, #e5534b);
-  background-color: var(--background-modifier-hover);
-}
-
 .emily-textarea {
   width: 100%;
   min-height: 80px;
@@ -1267,7 +1161,7 @@ select.emily-select-input {
 .emily-active-form-container.is-form-executing .emily-status-box,
 .emily-active-form-container.is-form-executing .emily-error-banner,
 .emily-active-form-container.is-form-executing .emily-error-actions,
-.emily-active-form-container.is-form-executing .emily-pipeline-cancel-btn {
+.emily-active-form-container.is-form-executing .emily-badge-cancel-btn {
   opacity: 1;
   pointer-events: auto;
   cursor: default;
@@ -1275,7 +1169,7 @@ select.emily-select-input {
 }
 
 .emily-active-form-container.is-form-executing .emily-error-actions button:not(:disabled):not(.is-disabled),
-.emily-active-form-container.is-form-executing .emily-pipeline-cancel-btn {
+.emily-active-form-container.is-form-executing .emily-badge-cancel-btn:not(:disabled) {
   opacity: 1;
   pointer-events: auto;
   cursor: pointer;
@@ -1424,46 +1318,36 @@ select.emily-select-input {
   flex-wrap: nowrap;
 }
 
-.emily-pipeline-cancel-btn {
+.emily-badge-cancel-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: var(--radius-s, 4px);
-  background-color: var(--background-secondary-alt);
-  color: var(--text-muted);
-  border: 1px solid var(--divider-color);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.2;
+  width: 15px;
+  height: 15px;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.78;
   cursor: pointer;
-  transition: all 0.15s ease;
-  user-select: none;
-  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   flex-shrink: 0;
 }
 
-.emily-cancel-icon {
-  font-size: 10px;
-  line-height: 1;
+.emily-badge-cancel-btn:hover:not(:disabled) {
+  background-color: rgba(224, 82, 82, 0.18);
+  color: var(--text-error, var(--color-red, #e05252));
+  opacity: 1;
 }
 
-.emily-pipeline-cancel-text {
-  font-size: 10.5px;
-  line-height: 1;
-}
-
-/* 좁은 사이드바(<380px) 또는 컴팩트 사이드바(<320px)에서는 Text를 숨기고 ❌ 아이콘만 컴팩트 표시 */
-.is-narrow-sidebar .emily-pipeline-cancel-btn .emily-pipeline-cancel-text,
-.is-compact-sidebar .emily-pipeline-cancel-btn .emily-pipeline-cancel-text {
-  display: none;
-}
-
-.is-narrow-sidebar .emily-pipeline-cancel-btn,
-.is-compact-sidebar .emily-pipeline-cancel-btn {
-  padding: 2px 5px;
-  min-width: 22px;
+.emily-badge-cancel-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .is-narrow-sidebar .emily-badge,
@@ -1471,27 +1355,6 @@ select.emily-select-input {
   padding: 2px 5px;
   font-size: 10.5px;
   gap: 3px;
-}
-
-@media (max-width: 380px) {
-  .emily-pipeline-cancel-btn .emily-pipeline-cancel-text {
-    display: none;
-  }
-  .emily-pipeline-cancel-btn {
-    padding: 2px 5px;
-    min-width: 22px;
-  }
-}
-
-.emily-pipeline-cancel-btn:hover:not(:disabled) {
-  background-color: rgba(224, 82, 82, 0.12);
-  border-color: var(--text-error, var(--color-red, #e05252));
-  color: var(--text-error, var(--color-red, #e05252));
-}
-
-.emily-pipeline-cancel-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ==========================================================================
@@ -2047,7 +1910,7 @@ select.emily-select-input {
    ========================================================================== */
 .emily-sidebar-navigator {
   position: absolute;
-  bottom: 16px;
+  bottom: 48px;
   right: 14px;
   display: flex;
   flex-direction: column;

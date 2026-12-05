@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Fixed
+* **Simplified `Open file ↗` Result Action Button (#28)**:
+  * Shortened the result action button from `파일 열기: {file} ↗` (`Open file: {file} ↗`) to `파일 열기 ↗` (`Open file ↗`) matching `대조 검토 ↗` and `복사 ⎘`, preventing horizontal overflow/scrollbar in the sidebar while keeping the full output filename in the button's `title` tooltip.
+* **Flexible Whitespace Matching for Bold Timestamp Delimiters (#27)**:
+  * Updated `MarkdownFormatter.preserveTimestampLineBreaks()` to match optional whitespace (`\s*`) between timestamp cores (`**0:26**`, `0:26`, `[00:26]`) and delimiters (`·`, `:`, `-`), ensuring line-break restoration succeeds even after `fixEastAsianBoldSpacing()` strips spaces before `·`.
+* **Reading View Paragraph Separation for Preserved Timestamps (#26)**:
+  * Enhanced `TranslationEngine.restoreTimestampTokenNewlines()` and `MarkdownFormatter.preserveTimestampLineBreaks()` to guarantee `\n\n` before non-bullet line-start timestamps (and `\n` before bulleted timestamps) when `Strip timestamps` is OFF, preventing Obsidian Reading View from collapsing single-newline transcript lines into a single paragraph.
+* **Floating Navigator Bottom Clearance (#25)**:
+  * Increased `.emily-sidebar-navigator` `bottom` offset from `16px` to `48px` in `styles.css` so the floating navigation buttons no longer overlap Obsidian's bottom status bar.
+* **Deterministic Line-Break Preservation When `Strip timestamps` Is OFF (#24)**:
+  * Fixed `splitIntoSmartChunks` collapsing multi-line transcript paragraphs into spaces when splitting chunks over `maxChunkLength`, preserving original `\n` line breaks.
+  * Added deterministic line-break restoration before `__EMILY_TIMESTAMP_N__` placeholders and `MarkdownFormatter.preserveTimestampLineBreaks()` post-processing so timestamps originally at line starts are never merged into preceding sentences when `Strip timestamps` is OFF.
+
+### Removed
+* **Sidebar Task Queue Stream UI & Background Queue Logic (#22)**:
+  * Removed the inline task queue stream (`● RUNNING` / `◌ QUEUED` rows, `.emily-task-queue-stream`, `.emily-queue-*` styles) and background `QueuedTask` / `taskQueue` / `queueTimerInterval` logic from `EmilySidebarView`, keeping single-flight execution and the unified `실행 중 X.Xs ✕` cancel badge intact.
+
+### Changed
+* **Sidebar Section Order & Streamlined Action Area (#21)**:
+  * Placed the **Translation** menu section above the **Proofreading** menu section in the right sidebar so translation options can be selected first.
+  * Removed the free-form custom instruction textarea (`promptPlaceholder`) and its character counter from the sidebar action area for a cleaner, option-focused workflow.
+* **Unified Running Badge Cancel Button (#21)**:
+  * Removed the standalone gray cancel button next to the running status pill badge and integrated a compact `✕` cancel button directly inside the end of the `실행 중 X.Xs` pill badge.
+* **Concise Thought Stream Step Labels (#23)**:
+  * Simplified step 1 language detection description (`detectDoneDesc`) to display just the language name word (`{lang}`) instead of `문서 언어: {lang} 감지 완료`.
+  * Removed duplicate `({current}/{total})` chunk counter from step 2 description (`runningChunkDesc`), keeping `[current/total]` cleanly in the step title.
+* **Timestamp-Preserving Literal Translation Mode (#21)**:
+  * When the Proofreading `Strip timestamps` (`타임스탬프 삭제`) toggle is OFF and a note contains timestamps, translation now preserves original line breaks without reflowing/merging lines and prioritizes literal 1:1 line-by-line translation.
+* **FreeLLMAPI Technical Guide & Documentation Synchronization**:
+  * Updated `docs/freellmapi-technical-guide.md`, `README.md`, `docs/README.md`, `docs/01-quick-start.md`, `docs/02-ai-providers-setup.md`, `docs/07-troubleshooting.md`, `llms.txt`, and `docs/llms.txt` to match the latest `tashfeenahmed/freellmapi` release (87 free providers, 736 model families, 1,313 endpoints, ~10.1B tokens/month, 7 routing strategies + `fusion`, `/v1/messages` / `/v1beta` / `/mcp` surfaces, Ed25519 signed catalog sync, default port `3001`, `freellmapi-...` unified key, `server/dist/index.js`, and `server/data/freeapi.db`).
+
+---
+
 ## [1.2.0] - 2026-11-21
 
 ### Added

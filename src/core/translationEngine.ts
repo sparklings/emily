@@ -144,6 +144,11 @@ export class TranslationEngine {
       // 코드블록 내부 잔여 thinking 태그/블록 2차 정제
       chunkTranslated = MarkdownFormatter.stripThinkingProcess(chunkTranslated);
 
+      // 타임스탬프 삭제 OFF 시, LLM이 줄바꿈을 지우거나 단일 \n으로 병합한 타임스탬프 토큰 앞의 줄바꿈 복원
+      if (!options.removeTimestamps) {
+        chunkTranslated = this.restoreTimestampTokenNewlines(chunkTranslated, maskResult.maskMap);
+      }
+
       // 마스킹 토큰 원본 복원 & 프론트매터 보존
       let restoredChunk = MarkdownMasker.restore(
         chunkTranslated,
@@ -165,7 +170,10 @@ export class TranslationEngine {
       // 번역 실패 감지 시 (미번역 영어 누출 또는 CoT 독백 등) 1회 엄격한 다이렉트 프롬프트로 자가 치유(Self-Healing) 재시도
       if (!isValidTranslation && chunk.trim().length > 30) {
         console.warn(`[Assistant Emily] Model '${lastModel}' produced invalid translation (${validation.reason}). Initiating self-healing retry...`);
-        const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
+        const preserveLineBreaksNote = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(maskResult.maskedText)
+          ? '\nPreserve all timestamps and original line breaks (\\n) 1:1 without merging/reflowing lines, and translate literally line by line.'
+          : '';
+        const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.${preserveLineBreaksNote}\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
         const retryResponse = await this.client.chatCompletion(
           [
             { role: 'system', content: `You are an exact markdown translator. Output ONLY the translated markdown text in ${options.targetLanguage}. Do NOT write any thoughts, notes, or explanations.` },
@@ -194,6 +202,9 @@ export class TranslationEngine {
           retryTranslated = retryTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
         }
         retryTranslated = MarkdownFormatter.stripThinkingProcess(retryTranslated);
+        if (!options.removeTimestamps) {
+          retryTranslated = this.restoreTimestampTokenNewlines(retryTranslated, maskResult.maskMap);
+        }
         const retryRestored = MarkdownMasker.restore(
           retryTranslated,
           maskResult.maskMap,
@@ -243,6 +254,11 @@ export class TranslationEngine {
     // (헤딩 개행 보정, 콜아웃 연속성, 테이블 구조 정합, HTML 태그 정제 및 동아시아 볼드 조사 공백 자동 처리)
     let finalTranslatedMarkdown = MarkdownFormatter.normalizeObsidianMarkdown(accumulatedTranslatedMarkdown);
 
+    // 2-0a. 타임스탬프 삭제 OFF 시 원문 줄 시작 타임스탬프 앞 줄바꿈 결정론적 보존
+    if (!options.removeTimestamps) {
+      finalTranslatedMarkdown = MarkdownFormatter.preserveTimestampLineBreaks(markdownContent, finalTranslatedMarkdown);
+    }
+
     // 2-0. 원본 동영상 링크 및 임베드(![](https://...), <iframe...>) 100% 무손실 확정 복원
     finalTranslatedMarkdown = MarkdownFormatter.ensureVideoEmbedsPreserved(markdownContent, finalTranslatedMarkdown);
 
@@ -289,6 +305,25 @@ export class TranslationEngine {
       providerUsed: 'primary',
       failedOver: false
     };
+  }
+
+  /**
+   * 마스킹된 타임스탬프 토큰(__EMILY_TIMESTAMP_N__) 앞의 줄바꿈을 복원합니다.
+   * 비목록 타임스탬프는 옵시디언 읽기 모드에서 문단이 합쳐지지 않도록 \n\n을 보장합니다.
+   */
+  private restoreTimestampTokenNewlines(text: string, maskMap: Map<string, string>): string {
+    return text.replace(/([^\r\n])(?:\r?\n)?[ \t]*(__EMILY_TIMESTAMP_\d+__)/g, (full, prevChar: string, token: string, offset: number) => {
+      const originalTs = maskMap.get(token) || '';
+      const isBullet = /^[ \t]*[-*+•]\s+/.test(originalTs);
+      if (isBullet) {
+        return `${prevChar}\n${token}`;
+      }
+      // 이미 \n\n이 앞에 있는지 확인 (매칭 시작 앞 문자가 \n인 경우는 이미 \n\n)
+      if (offset > 0 && text[offset - 1] === '\n' && full.includes('\n')) {
+        return full;
+      }
+      return `${prevChar}\n\n${token}`;
+    });
   }
 
   /**
@@ -352,12 +387,33 @@ export class TranslationEngine {
       const para = rawPara.trim();
       if (!para) continue;
 
-      // 만약 단일 문단 자체가 maxChunkLength를 초과하는 경우: 문장 단위 강제 분할
+      // 만약 단일 문단 자체가 maxChunkLength를 초과하는 경우: 줄바꿈(\n) 우선 분할 후 필요 시 문장 단위 분할
       if (para.length > maxChunkLength) {
         if (currentChunkParagraphs.length > 0) {
           rawChunks.push(currentChunkParagraphs.join('\n\n'));
           currentChunkParagraphs = [];
           currentLength = 0;
+        }
+
+        const lines = para.split(/\r?\n/);
+        if (lines.length > 1) {
+          let subLines: string[] = [];
+          let subLength = 0;
+
+          for (const line of lines) {
+            if (subLength + line.length > maxChunkLength && subLines.length > 0) {
+              rawChunks.push(subLines.join('\n'));
+              subLines = [];
+              subLength = 0;
+            }
+            subLines.push(line);
+            subLength += line.length + 1;
+          }
+
+          if (subLines.length > 0) {
+            rawChunks.push(subLines.join('\n'));
+          }
+          continue;
         }
 
         const sentences = para.split(/(?<=[.?!])\s+/);

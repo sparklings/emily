@@ -1001,4 +1001,50 @@ export class MarkdownFormatter {
 
     return target;
   }
+
+  /**
+   * 타임스탬프 삭제가 OFF 상태일 때, 원문에서 줄 시작에 위치했던 타임스탬프 앞의 줄바꿈이
+   * 번역 또는 마크다운 렌더링(단일 \n 병합) 과정에서 뭉개지지 않도록 결정론적으로 줄바꿈을 복원합니다.
+   * - 비목록(non-bullet) 타임스탬프는 옵시디언 읽기 모드에서도 줄이 분리되도록 \n\n을 보장합니다.
+   * - 목록(bullet: -, *, +, •) 타임스탬프는 단일 \n을 보장합니다.
+   */
+  static preserveTimestampLineBreaks(originalMarkdown: string, translatedMarkdown: string): string {
+    if (!originalMarkdown || !translatedMarkdown) return translatedMarkdown;
+
+    const lineStartTsRegex = /^[ \t]*([-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?)\s*([·•・:–—\-|]|&middot;)?/gm;
+    const bulletPatterns = new Set<string>();
+    const plainPatterns = new Set<string>();
+    const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    let match: RegExpExecArray | null;
+    while ((match = lineStartTsRegex.exec(originalMarkdown)) !== null) {
+      const bullet = match[1];
+      const core = match[2].trim();
+      if (!core) continue;
+      const delim = match[3] ? `\\s*${escapeRegex(match[3])}` : '';
+      const pattern = `${escapeRegex(core)}${delim}`;
+      if (bullet) {
+        bulletPatterns.add(`${escapeRegex(bullet.trim())}\\s+${pattern}`);
+      } else {
+        plainPatterns.add(pattern);
+      }
+    }
+
+    let result = translatedMarkdown;
+
+    if (plainPatterns.size > 0) {
+      const tsGroup = Array.from(plainPatterns).sort((a, b) => b.length - a.length).join('|');
+      // 1) 문장 중간에 개행 없이 붙은 경우: 앞 공백 제거 후 \n\n 삽입
+      result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${tsGroup})(?=\\s|$)`, 'g'), '$1\n\n$2');
+      // 2) 단일 \n으로만 분리되어 읽기 모드에서 한 문단으로 뭉치는 경우: \n\n으로 확장
+      result = result.replace(new RegExp(`([^\\r\\n])\\r?\\n[ \\t]*(${tsGroup})(?=\\s|$)`, 'g'), '$1\n\n$2');
+    }
+
+    if (bulletPatterns.size > 0) {
+      const bulletGroup = Array.from(bulletPatterns).sort((a, b) => b.length - a.length).join('|');
+      result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${bulletGroup})(?=\\s|$)`, 'g'), '$1\n$2');
+    }
+
+    return result;
+  }
 }

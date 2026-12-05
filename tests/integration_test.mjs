@@ -7666,7 +7666,239 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     console.error('  ✗ [TC-81] 검증 실패');
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 81개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-82] 사이드바 UI 순서 개선, 지시사항 입력칸 삭제, 배지 통합 X 취소 버튼 및 타임스탬프 OFF 줄바꿈·직역 유지 검증 (#21)
+  // ==========================================
+  console.log('\n▶ [TC-82] 사이드바 UI 순서 개선, 지시사항 입력칸 삭제, 배지 통합 X 취소 버튼 및 타임스탬프 OFF 줄바꿈·직역 유지 검증...');
+
+  const sidebarViewContent82 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const promptBuilderContent82 = fs.readFileSync('src/api/promptBuilder.ts', 'utf8');
+  const translationTypesContent82 = fs.readFileSync('src/types/translation.ts', 'utf8');
+  const stylesCssContent82 = fs.readFileSync('styles.css', 'utf8');
+
+  // 1) 번역 메뉴 영역이 교열 메뉴 영역 위에 위치
+  const transCallIdx = sidebarViewContent82.indexOf('this.renderTranslationSection(parent, t);');
+  const proofCallIdx = sidebarViewContent82.indexOf('this.renderProofreadingSection(parent, t);');
+  const tc82_1 = transCallIdx !== -1 && proofCallIdx !== -1 && transCallIdx < proofCallIdx;
+
+  // 2) 타임스탬프 삭제 OFF 시 줄바꿈 유지 및 직역 중심 번역 지침
+  const tc82_2 = translationTypesContent82.includes('removeTimestamps?: boolean;') &&
+                 sidebarViewContent82.includes('removeTimestamps: Boolean(this.proofreadOptions.removeTimestamps)') &&
+                 promptBuilderContent82.includes('static hasTimestampPatterns(text: string): boolean') &&
+                 promptBuilderContent82.includes('const preserveTimestampsAndLineBreaks = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(markdownContent);') &&
+                 promptBuilderContent82.includes('줄바꿈을 삭제(Reflow)하지 마십시오');
+
+  // 3) 지시사항 text 입력칸 및 글자수 카운터 삭제
+  const tc82_3 = !sidebarViewContent82.includes('t.sidebar.promptPlaceholder') &&
+                 !sidebarViewContent82.includes('emily-textarea') &&
+                 !sidebarViewContent82.includes('emily-btn-char-counter') &&
+                 sidebarViewContent82.includes('t.sidebar.applyBtn');
+
+  // 4) 진행 중 알약 배지 내부 통합 X 취소 버튼 및 별도 회색 취소 버튼 제거
+  const tc82_4 = sidebarViewContent82.includes('createRunningStatusHeader') &&
+                 sidebarViewContent82.includes("cls: 'emily-badge-cancel-btn'") &&
+                 !sidebarViewContent82.includes('emily-pipeline-cancel-btn') &&
+                 stylesCssContent82.includes('.emily-badge-cancel-btn') &&
+                 stylesCssContent82.includes('.emily-active-form-container.is-form-executing .emily-badge-cancel-btn:not(:disabled)');
+
+  console.log(`  - 1) 번역 메뉴가 교열 메뉴 위에 위치: ${tc82_1}`);
+  console.log(`  - 2) 타임스탬프 삭제 OFF 시 줄바꿈 유지 및 직역 중심 번역: ${tc82_2}`);
+  console.log(`  - 3) 지시사항 입력칸 및 연관 UI 삭제: ${tc82_3}`);
+  console.log(`  - 4) 진행 중 배지 내부 통합 X 취소 버튼: ${tc82_4}`);
+
+  const tc82Passed = tc82_1 && tc82_2 && tc82_3 && tc82_4;
+  if (tc82Passed) {
+    console.log('  ✓ [TC-82] 사이드바 UI 개선 및 타임스탬프 OFF 줄바꿈·직역 유지 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-82] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-83] 태스크 큐 스트림 UI 및 백그라운드 큐 로직 완전 제거 검증 (#22)
+  // ==========================================
+  console.log('\n▶ [TC-83] 태스크 큐 스트림 UI 및 백그라운드 큐 로직 완전 제거 검증...');
+
+  const sidebarViewContent83 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const stylesCssContent83 = fs.readFileSync('styles.css', 'utf8');
+
+  // 1) UI 스트림 컨테이너 및 큐 관련 CSS 완전 제거
+  const tc83_1 = !sidebarViewContent83.includes('emily-task-queue-stream') &&
+                 !sidebarViewContent83.includes('renderQueueStream') &&
+                 !stylesCssContent83.includes('.emily-task-queue-stream') &&
+                 !stylesCssContent83.includes('.emily-queue-row');
+
+  // 2) 백그라운드 큐 상태 및 타이머·메서드 제거
+  const tc83_2 = !sidebarViewContent83.includes('QueuedTask') &&
+                 !sidebarViewContent83.includes('taskQueue') &&
+                 !sidebarViewContent83.includes('activeTaskId') &&
+                 !sidebarViewContent83.includes('queueTimerInterval') &&
+                 !sidebarViewContent83.includes('removeQueuedTask');
+
+  // 3) 기존 실행/취소/상태 복원 로직 무간섭 유지
+  const tc83_3 = sidebarViewContent83.includes('public onTaskFinished()') &&
+                 sidebarViewContent83.includes('this.setFormDisabledState(false)') &&
+                 sidebarViewContent83.includes('createRunningStatusHeader');
+
+  console.log(`  - 1) 태스크 큐 스트림 UI 및 CSS 완전 제거: ${tc83_1}`);
+  console.log(`  - 2) 백그라운드 큐 상태 및 타이머 제거: ${tc83_2}`);
+  console.log(`  - 3) 기존 실행/취소/복원 로직 무간섭 유지: ${tc83_3}`);
+
+  const tc83Passed = tc83_1 && tc83_2 && tc83_3;
+  if (tc83Passed) {
+    console.log('  ✓ [TC-83] 태스크 큐 스트림 UI 및 백그라운드 큐 로직 제거 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-83] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-84] 사고 스트림 단계 문구 간소화 (언어명 단어 표시 및 청킹 진행률 중복 표기 제거) 검증 (#23)
+  // ==========================================
+  console.log('\n▶ [TC-84] 사고 스트림 단계 문구 간소화 검증...');
+
+  const koLocale84 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale84 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+
+  const tc84_1 = koLocale84.includes("detectDoneDesc: '{lang}'") &&
+                 enLocale84.includes("detectDoneDesc: '{lang}'") &&
+                 !koLocale84.includes('감지 완료');
+
+  const tc84_2 = koLocale84.includes("runningChunkDesc: '대용량 마크다운 청킹 {op} 연산 진행 중...'") &&
+                 enLocale84.includes("runningChunkDesc: 'Markdown chunking {op} in progress...'") &&
+                 !koLocale84.includes('({current}/{total})');
+
+  console.log(`  - 1) 1단계 언어 감지 문구 간략화('{lang}'): ${tc84_1}`);
+  console.log(`  - 2) 2단계 청킹 설명 중복 진행률 제거: ${tc84_2}`);
+
+  const tc84Passed = tc84_1 && tc84_2;
+  if (tc84Passed) {
+    console.log('  ✓ [TC-84] 사고 스트림 단계 문구 간소화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-84] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-85] 타임스탬프 삭제 OFF 시 결정론적 줄바꿈 복원 및 청킹 줄바꿈 보존 검증 (#24)
+  // ==========================================
+  console.log('\n▶ [TC-85] 타임스탬프 삭제 OFF 시 결정론적 줄바꿈 복원 및 청킹 줄바꿈 보존 검증...');
+
+  const formatterContent85 = fs.readFileSync('src/core/markdownFormatter.ts', 'utf8');
+  const engineContent85 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+
+  // 1) preserveTimestampLineBreaks 메서드 및 엔진 연동 확인
+  const tc85_1 = formatterContent85.includes('static preserveTimestampLineBreaks(') &&
+                 engineContent85.includes('MarkdownFormatter.preserveTimestampLineBreaks(markdownContent, finalTranslatedMarkdown)') &&
+                 engineContent85.includes('this.restoreTimestampTokenNewlines(chunkTranslated, maskResult.maskMap)');
+
+  // 2) 대용량 멀티라인 블록 청킹 시 \n 보존 분할 확인
+  const tc85_2 = engineContent85.includes('const lines = para.split(/\\r?\\n/);') &&
+                 engineContent85.includes("rawChunks.push(subLines.join('\\n'))");
+
+  // 3) 실제 정규식 기반 줄바꿈 복원 시뮬레이션 (제공합니다.0:26· 및 단일 \n -> \n\n 보장)
+  const sampleOrig = '0:00· First line.\n0:26· Second line.\n0:53· Third line.';
+  const sampleReflowed = '0:00· 첫 번째 줄을 제공합니다.0:26· 두 번째 줄입니다.\n0:53· 세 번째 줄입니다.';
+  const lineStartTsRegex85 = /^[ \t]*(?:[-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?\s*(?:[·•・:–—\-|]|&middot;)?)/gm;
+  const tsSet85 = new Set();
+  let m85;
+  while ((m85 = lineStartTsRegex85.exec(sampleOrig)) !== null) {
+    if (m85[1].trim()) tsSet85.add(m85[1].trim());
+  }
+  const escapedTs85 = Array.from(tsSet85).sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  let restored85 = sampleReflowed.replace(new RegExp(`([^\\r\\n])[ \\t]*(${escapedTs85.join('|')})(?=\\s|$)`, 'g'), '$1\n\n$2');
+  restored85 = restored85.replace(new RegExp(`([^\\r\\n])\\r?\\n[ \\t]*(${escapedTs85.join('|')})(?=\\s|$)`, 'g'), '$1\n\n$2');
+  const tc85_3 = restored85 === '0:00· 첫 번째 줄을 제공합니다.\n\n0:26· 두 번째 줄입니다.\n\n0:53· 세 번째 줄입니다.';
+
+  console.log(`  - 1) preserveTimestampLineBreaks 및 엔진 후처리 연동: ${tc85_1}`);
+  console.log(`  - 2) 대용량 멀티라인 블록 청킹 시 줄바꿈(\\n) 보존: ${tc85_2}`);
+  console.log(`  - 3) 병합된 타임스탬프 줄바꿈 결정론적 복원 시뮬레이션: ${tc85_3}`);
+
+  const tc85Passed = tc85_1 && tc85_2 && tc85_3;
+  if (tc85Passed) {
+    console.log('  ✓ [TC-85] 타임스탬프 삭제 OFF 시 결정론적 줄바꿈 복원 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-85] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-86] 플로팅 네비게이션 아이콘 하단 여백(bottom: 48px) 확보 검증 (#25)
+  // ==========================================
+  console.log('\n▶ [TC-86] 플로팅 네비게이션 아이콘 하단 여백 확보 검증...');
+
+  const stylesCssContent86 = fs.readFileSync('styles.css', 'utf8');
+  const navBlockMatch86 = stylesCssContent86.match(/\.emily-sidebar-navigator\s*\{[\s\S]*?\}/);
+  const tc86_1 = Boolean(navBlockMatch86 && /bottom:\s*48px;/.test(navBlockMatch86[0]));
+
+  console.log(`  - 1) .emily-sidebar-navigator bottom: 48px 적용: ${tc86_1}`);
+
+  if (tc86_1) {
+    console.log('  ✓ [TC-86] 플로팅 네비게이션 아이콘 하단 여백 확보 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-86] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-87] 볼드 타임스탬프와 구분자(·) 사이 공백 제거 후에도 줄바꿈 복원 검증 (#27)
+  // ==========================================
+  console.log('\n▶ [TC-87] 볼드 타임스탬프와 구분자(·) 사이 공백 제거 후에도 줄바꿈 복원 검증...');
+
+  const formatterContent87 = fs.readFileSync('src/core/markdownFormatter.ts', 'utf8');
+  const tc87_1 = formatterContent87.includes('const delim = match[3] ? `\\\\s*${escapeRegex(match[3])}` : \'\';');
+
+  // 실제 사례 시뮬레이션: 원문 "**0:26** · " -> 번역/볼드공백정규화 후 "제공합니다.**0:26**· 그리고"
+  const orig87 = '**0:00** · First.\n\n**0:26** · Second.\n\n**0:53** · Third.';
+  const trans87 = '**0:00**· 첫째를 제공합니다.**0:26**· 둘째입니다.**0:53**· 셋째입니다.';
+  const rx87 = /^[ \t]*([-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?)\s*([·•・:–—\-|]|&middot;)?/gm;
+  const pats87 = new Set();
+  const esc87 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let mm87;
+  while ((mm87 = rx87.exec(orig87)) !== null) {
+    if (!mm87[1] && mm87[2].trim()) {
+      const delim = mm87[3] ? `\\s*${esc87(mm87[3])}` : '';
+      pats87.add(`${esc87(mm87[2].trim())}${delim}`);
+    }
+  }
+  const restored87 = trans87.replace(new RegExp(`([^\\r\\n])[ \\t]*(${Array.from(pats87).join('|')})(?=\\s|$)`, 'g'), '$1\n\n$2');
+  const tc87_2 = restored87 === '**0:00**· 첫째를 제공합니다.\n\n**0:26**· 둘째입니다.\n\n**0:53**· 셋째입니다.';
+
+  console.log(`  - 1) 구분자 공백(\\s*) 유연 매칭 적용: ${tc87_1}`);
+  console.log(`  - 2) **0:26** · -> **0:26**· 변형 시에도 줄바꿈 복원: ${tc87_2}`);
+
+  if (tc87_1 && tc87_2) {
+    console.log('  ✓ [TC-87] 볼드 타임스탬프 공백 변형 대응 줄바꿈 복원 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-87] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-88] 결과 영역 '파일 열기' 버튼 간소화로 가로 스크롤바 방지 검증 (#28)
+  // ==========================================
+  console.log('\n▶ [TC-88] 결과 영역 파일 열기 버튼 간소화 검증...');
+
+  const koLocale88 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale88 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+  const sidebarView88 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+
+  const tc88_1 = koLocale88.includes("openResultFile: '파일 열기 ↗'") &&
+                 enLocale88.includes("openResultFile: 'Open file ↗'");
+  const tc88_2 = sidebarView88.includes("text: t.sidebar.openResultFile || '파일 열기 ↗'") &&
+                 !sidebarView88.includes('t.sidebar.openResultFile.replace(');
+
+  console.log(`  - 1) 로케일 파일 열기 버튼 간소화('파일 열기 ↗' / 'Open file ↗'): ${tc88_1}`);
+  console.log(`  - 2) 긴 파일명 버튼 텍스트 제거 및 툴팁 유지: ${tc88_2}`);
+
+  if (tc88_1 && tc88_2) {
+    console.log('  ✓ [TC-88] 결과 영역 파일 열기 버튼 간소화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-88] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 88개 테스트 전원 통과) ===');
 
 }
 

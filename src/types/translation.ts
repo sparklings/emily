@@ -25,6 +25,8 @@ export interface TranslationOptions {
   formatStripOptions?: MarkdownFormatStripOptions;
   /** 한글/동아시아 마크다운 볼드(**) 공백 규칙 자동 교정 적용 여부 */
   autoProofreadKoreanBold?: boolean;
+  /** 교열 메뉴의 '타임스탬프 삭제' 토글 상태 (false일 때 타임스탬프 포함 노트의 원문 줄바꿈 유지 및 직역 중심 번역) */
+  removeTimestamps?: boolean;
 }
 
 export interface TranslationResult {
