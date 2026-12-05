@@ -1347,7 +1347,7 @@ export class EmilySidebarView extends ItemView {
                 step2,
                 'active',
                 langTitle,
-                t.sidebar.runningChunkDesc.replace('{op}', opLabel).replace('{current}', String(current)).replace('{total}', String(total)),
+                t.sidebar.runningChunkDesc.replace('{op}', opLabel),
                 sameLangBadge,
                 `[${current}/${total}]`
               );
@@ -3230,7 +3230,7 @@ export class EmilySidebarView extends ItemView {
               step2,
               'active',
               `LLM ${opLabel} (${effectiveSrc} ➔ ${targetLang})`,
-              t.sidebar.runningChunkDesc.replace('{op}', opLabel).replace('{current}', String(current)).replace('{total}', String(total)),
+              t.sidebar.runningChunkDesc.replace('{op}', opLabel),
               undefined,
               `[${current}/${total}]`
             );

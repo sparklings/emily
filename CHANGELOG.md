@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Removed the free-form custom instruction textarea (`promptPlaceholder`) and its character counter from the sidebar action area for a cleaner, option-focused workflow.
 * **Unified Running Badge Cancel Button (#21)**:
   * Removed the standalone gray cancel button next to the running status pill badge and integrated a compact `✕` cancel button directly inside the end of the `실행 중 X.Xs` pill badge.
+* **Concise Thought Stream Step Labels (#23)**:
+  * Simplified step 1 language detection description (`detectDoneDesc`) to display just the language name word (`{lang}`) instead of `문서 언어: {lang} 감지 완료`.
+  * Removed duplicate `({current}/{total})` chunk counter from step 2 description (`runningChunkDesc`), keeping `[current/total]` cleanly in the step title.
 * **Timestamp-Preserving Literal Translation Mode (#21)**:
   * When the Proofreading `Strip timestamps` (`타임스탬프 삭제`) toggle is OFF and a note contains timestamps, translation now preserves original line breaks without reflowing/merging lines and prioritizes literal 1:1 line-by-line translation.
 * **FreeLLMAPI Technical Guide & Documentation Synchronization**:

@@ -7752,7 +7752,34 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 83개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-84] 사고 스트림 단계 문구 간소화 (언어명 단어 표시 및 청킹 진행률 중복 표기 제거) 검증 (#23)
+  // ==========================================
+  console.log('\n▶ [TC-84] 사고 스트림 단계 문구 간소화 검증...');
+
+  const koLocale84 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale84 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+
+  const tc84_1 = koLocale84.includes("detectDoneDesc: '{lang}'") &&
+                 enLocale84.includes("detectDoneDesc: '{lang}'") &&
+                 !koLocale84.includes('감지 완료');
+
+  const tc84_2 = koLocale84.includes("runningChunkDesc: '대용량 마크다운 청킹 {op} 연산 진행 중...'") &&
+                 enLocale84.includes("runningChunkDesc: 'Markdown chunking {op} in progress...'") &&
+                 !koLocale84.includes('({current}/{total})');
+
+  console.log(`  - 1) 1단계 언어 감지 문구 간략화('{lang}'): ${tc84_1}`);
+  console.log(`  - 2) 2단계 청킹 설명 중복 진행률 제거: ${tc84_2}`);
+
+  const tc84Passed = tc84_1 && tc84_2;
+  if (tc84Passed) {
+    console.log('  ✓ [TC-84] 사고 스트림 단계 문구 간소화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-84] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 84개 테스트 전원 통과) ===');
 
 }
 
