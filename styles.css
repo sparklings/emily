@@ -1910,7 +1910,7 @@ select.emily-select-input {
    ========================================================================== */
 .emily-sidebar-navigator {
   position: absolute;
-  bottom: 16px;
+  bottom: 48px;
   right: 14px;
   display: flex;
   flex-direction: column;

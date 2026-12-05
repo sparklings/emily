@@ -7821,7 +7821,25 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 85개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-86] 플로팅 네비게이션 아이콘 하단 여백(bottom: 48px) 확보 검증 (#25)
+  // ==========================================
+  console.log('\n▶ [TC-86] 플로팅 네비게이션 아이콘 하단 여백 확보 검증...');
+
+  const stylesCssContent86 = fs.readFileSync('styles.css', 'utf8');
+  const navBlockMatch86 = stylesCssContent86.match(/\.emily-sidebar-navigator\s*\{[\s\S]*?\}/);
+  const tc86_1 = Boolean(navBlockMatch86 && /bottom:\s*48px;/.test(navBlockMatch86[0]));
+
+  console.log(`  - 1) .emily-sidebar-navigator bottom: 48px 적용: ${tc86_1}`);
+
+  if (tc86_1) {
+    console.log('  ✓ [TC-86] 플로팅 네비게이션 아이콘 하단 여백 확보 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-86] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 86개 테스트 전원 통과) ===');
 
 }
 

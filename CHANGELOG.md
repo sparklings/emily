@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Floating Navigator Bottom Clearance (#25)**:
+  * Increased `.emily-sidebar-navigator` `bottom` offset from `16px` to `48px` in `styles.css` so the floating navigation buttons no longer overlap Obsidian's bottom status bar.
 * **Deterministic Line-Break Preservation When `Strip timestamps` Is OFF (#24)**:
   * Fixed `splitIntoSmartChunks` collapsing multi-line transcript paragraphs into spaces when splitting chunks over `maxChunkLength`, preserving original `\n` line breaks.
   * Added deterministic line-break restoration before `__EMILY_TIMESTAMP_N__` placeholders and `MarkdownFormatter.preserveTimestampLineBreaks()` post-processing so timestamps originally at line starts are never merged into preceding sentences when `Strip timestamps` is OFF.
