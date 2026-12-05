@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Reading View Paragraph Separation for Preserved Timestamps (#26)**:
+  * Enhanced `TranslationEngine.restoreTimestampTokenNewlines()` and `MarkdownFormatter.preserveTimestampLineBreaks()` to guarantee `\n\n` before non-bullet line-start timestamps (and `\n` before bulleted timestamps) when `Strip timestamps` is OFF, preventing Obsidian Reading View from collapsing single-newline transcript lines into a single paragraph.
 * **Floating Navigator Bottom Clearance (#25)**:
   * Increased `.emily-sidebar-navigator` `bottom` offset from `16px` to `48px` in `styles.css` so the floating navigation buttons no longer overlap Obsidian's bottom status bar.
 * **Deterministic Line-Break Preservation When `Strip timestamps` Is OFF (#24)**:

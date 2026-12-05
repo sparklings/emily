@@ -144,9 +144,9 @@ export class TranslationEngine {
       // 코드블록 내부 잔여 thinking 태그/블록 2차 정제
       chunkTranslated = MarkdownFormatter.stripThinkingProcess(chunkTranslated);
 
-      // 타임스탬프 삭제 OFF 시, LLM이 줄바꿈을 지우고 병합한 타임스탬프 토큰(__EMILY_TIMESTAMP_N__) 앞의 줄바꿈 복원
+      // 타임스탬프 삭제 OFF 시, LLM이 줄바꿈을 지우거나 단일 \n으로 병합한 타임스탬프 토큰 앞의 줄바꿈 복원
       if (!options.removeTimestamps) {
-        chunkTranslated = chunkTranslated.replace(/([^\r\n])[ \t]*(__EMILY_TIMESTAMP_\d+__)/g, '$1\n$2');
+        chunkTranslated = this.restoreTimestampTokenNewlines(chunkTranslated, maskResult.maskMap);
       }
 
       // 마스킹 토큰 원본 복원 & 프론트매터 보존
@@ -203,7 +203,7 @@ export class TranslationEngine {
         }
         retryTranslated = MarkdownFormatter.stripThinkingProcess(retryTranslated);
         if (!options.removeTimestamps) {
-          retryTranslated = retryTranslated.replace(/([^\r\n])[ \t]*(__EMILY_TIMESTAMP_\d+__)/g, '$1\n$2');
+          retryTranslated = this.restoreTimestampTokenNewlines(retryTranslated, maskResult.maskMap);
         }
         const retryRestored = MarkdownMasker.restore(
           retryTranslated,
@@ -305,6 +305,25 @@ export class TranslationEngine {
       providerUsed: 'primary',
       failedOver: false
     };
+  }
+
+  /**
+   * 마스킹된 타임스탬프 토큰(__EMILY_TIMESTAMP_N__) 앞의 줄바꿈을 복원합니다.
+   * 비목록 타임스탬프는 옵시디언 읽기 모드에서 문단이 합쳐지지 않도록 \n\n을 보장합니다.
+   */
+  private restoreTimestampTokenNewlines(text: string, maskMap: Map<string, string>): string {
+    return text.replace(/([^\r\n])(?:\r?\n)?[ \t]*(__EMILY_TIMESTAMP_\d+__)/g, (full, prevChar: string, token: string, offset: number) => {
+      const originalTs = maskMap.get(token) || '';
+      const isBullet = /^[ \t]*[-*+•]\s+/.test(originalTs);
+      if (isBullet) {
+        return `${prevChar}\n${token}`;
+      }
+      // 이미 \n\n이 앞에 있는지 확인 (매칭 시작 앞 문자가 \n인 경우는 이미 \n\n)
+      if (offset > 0 && text[offset - 1] === '\n' && full.includes('\n')) {
+        return full;
+      }
+      return `${prevChar}\n\n${token}`;
+    });
   }
 
   /**

@@ -1003,28 +1003,47 @@ export class MarkdownFormatter {
   }
 
   /**
-   * 타임스탬프 삭제가 OFF 상태일 때, 원문에서 줄 시작에 위치했던 타임스탬프 앞의 줄바꿈(\n)이
-   * 번역 과정에서 유실(reflow)된 경우 결정론적으로 줄바꿈을 복원합니다.
+   * 타임스탬프 삭제가 OFF 상태일 때, 원문에서 줄 시작에 위치했던 타임스탬프 앞의 줄바꿈이
+   * 번역 또는 마크다운 렌더링(단일 \n 병합) 과정에서 뭉개지지 않도록 결정론적으로 줄바꿈을 복원합니다.
+   * - 비목록(non-bullet) 타임스탬프는 옵시디언 읽기 모드에서도 줄이 분리되도록 \n\n을 보장합니다.
+   * - 목록(bullet: -, *, +, •) 타임스탬프는 단일 \n을 보장합니다.
    */
   static preserveTimestampLineBreaks(originalMarkdown: string, translatedMarkdown: string): string {
     if (!originalMarkdown || !translatedMarkdown) return translatedMarkdown;
 
-    // 원문에서 줄 시작에 등장한 타임스탬프 접두사 수집 (예: "0:26·", "**0:26** ·", "[00:26]")
-    const lineStartTsRegex = /^[ \t]*(?:[-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?\s*(?:[·•・:–—\-|]|&middot;)?)/gm;
-    const lineStartTimestamps = new Set<string>();
+    const lineStartTsRegex = /^[ \t]*([-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?\s*(?:[·•・:–—\-|]|&middot;)?)/gm;
+    const bulletTimestamps = new Set<string>();
+    const plainTimestamps = new Set<string>();
     let match: RegExpExecArray | null;
     while ((match = lineStartTsRegex.exec(originalMarkdown)) !== null) {
-      const ts = match[1].trim();
-      if (ts) lineStartTimestamps.add(ts);
+      const bullet = match[1];
+      const ts = match[2].trim();
+      if (!ts) continue;
+      if (bullet) {
+        bulletTimestamps.add(`${bullet.trim()} ${ts}`);
+      } else {
+        plainTimestamps.add(ts);
+      }
     }
 
-    if (lineStartTimestamps.size === 0) return translatedMarkdown;
+    let result = translatedMarkdown;
 
-    // 번역문에서 줄 시작이 아닌 위치(앞에 개행이 없는 문장 중간)에 붙어버린 타임스탬프 앞에 \n 복원
-    const sortedTs = Array.from(lineStartTimestamps).sort((a, b) => b.length - a.length);
-    const escapedTs = sortedTs.map((ts) => ts.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const inlineTsPattern = new RegExp(`([^\\r\\n])[ \\t]*(${escapedTs.join('|')})(?=\\s|$)`, 'g');
+    if (plainTimestamps.size > 0) {
+      const sortedPlain = Array.from(plainTimestamps).sort((a, b) => b.length - a.length);
+      const escapedPlain = sortedPlain.map((ts) => ts.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      const tsGroup = escapedPlain.join('|');
+      // 1) 문장 중간에 개행 없이 붙은 경우: 앞 공백 제거 후 \n\n 삽입
+      result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${tsGroup})(?=\\s|$)`, 'g'), '$1\n\n$2');
+      // 2) 단일 \n으로만 분리되어 읽기 모드에서 한 문단으로 뭉치는 경우: \n\n으로 확장
+      result = result.replace(new RegExp(`([^\\r\\n])\\r?\\n[ \\t]*(${tsGroup})(?=\\s|$)`, 'g'), '$1\n\n$2');
+    }
 
-    return translatedMarkdown.replace(inlineTsPattern, '$1\n$2');
+    if (bulletTimestamps.size > 0) {
+      const sortedBullet = Array.from(bulletTimestamps).sort((a, b) => b.length - a.length);
+      const escapedBullet = sortedBullet.map((ts) => ts.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      result = result.replace(new RegExp(`([^\\r\\n])[ \\t]*(${escapedBullet.join('|')})(?=\\s|$)`, 'g'), '$1\n$2');
+    }
+
+    return result;
   }
 }
