@@ -76,7 +76,7 @@ Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
 | | `Paragraph bilingual (bilingual)` | Pairs original paragraphs with translated paragraphs 1:1 for study and review |
 | **Proofreading Tools** | `Spelling check` | Detects and fixes spelling typos and orthographic mistakes |
 | | `Grammar check` | Resolves subject-predicate mismatches, passive voice, and postposition errors |
-| | `Strip timestamps` | Cleans residual subtitle timestamps from video clipping notes |
+| | `Strip timestamps` | Cleans residual subtitle timestamps from video clipping notes (when OFF during translation, preserves original line breaks and uses literal 1:1 translation) |
 | **Tone & Style** | `Academic` / `Polite` / `Friendly` | Unifies sentence endings and stylistic registers across the entire document |
 | **OFM Normalization** | `Heading newline padding` | Automatically guarantees blank lines around headings (`#`–`######`) |
 | | `Callout continuity` | Restores missing `>` quote prefixes across multi-line Obsidian callouts |

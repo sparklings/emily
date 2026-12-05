@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Changed
+* **Sidebar Section Order & Streamlined Action Area (#21)**:
+  * Placed the **Translation** menu section above the **Proofreading** menu section in the right sidebar so translation options can be selected first.
+  * Removed the free-form custom instruction textarea (`promptPlaceholder`) and its character counter from the sidebar action area for a cleaner, option-focused workflow.
+* **Unified Running Badge Cancel Button (#21)**:
+  * Removed the standalone gray cancel button next to the running status pill badge and integrated a compact `✕` cancel button directly inside the end of the `실행 중 X.Xs` pill badge.
+* **Timestamp-Preserving Literal Translation Mode (#21)**:
+  * When the Proofreading `Strip timestamps` (`타임스탬프 삭제`) toggle is OFF and a note contains timestamps, translation now preserves original line breaks without reflowing/merging lines and prioritizes literal 1:1 line-by-line translation.
+
+---
+
 ## [1.2.0] - 2026-11-21
 
 ### Added

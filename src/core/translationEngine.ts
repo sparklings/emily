@@ -165,7 +165,10 @@ export class TranslationEngine {
       // 번역 실패 감지 시 (미번역 영어 누출 또는 CoT 독백 등) 1회 엄격한 다이렉트 프롬프트로 자가 치유(Self-Healing) 재시도
       if (!isValidTranslation && chunk.trim().length > 30) {
         console.warn(`[Assistant Emily] Model '${lastModel}' produced invalid translation (${validation.reason}). Initiating self-healing retry...`);
-        const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
+        const preserveLineBreaksNote = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(maskResult.maskedText)
+          ? '\nPreserve all timestamps and original line breaks (\\n) 1:1 without merging/reflowing lines, and translate literally line by line.'
+          : '';
+        const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.${preserveLineBreaksNote}\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
         const retryResponse = await this.client.chatCompletion(
           [
             { role: 'system', content: `You are an exact markdown translator. Output ONLY the translated markdown text in ${options.targetLanguage}. Do NOT write any thoughts, notes, or explanations.` },

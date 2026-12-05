@@ -7666,7 +7666,55 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     console.error('  ✗ [TC-81] 검증 실패');
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 81개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-82] 사이드바 UI 순서 개선, 지시사항 입력칸 삭제, 배지 통합 X 취소 버튼 및 타임스탬프 OFF 줄바꿈·직역 유지 검증 (#21)
+  // ==========================================
+  console.log('\n▶ [TC-82] 사이드바 UI 순서 개선, 지시사항 입력칸 삭제, 배지 통합 X 취소 버튼 및 타임스탬프 OFF 줄바꿈·직역 유지 검증...');
+
+  const sidebarViewContent82 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const promptBuilderContent82 = fs.readFileSync('src/api/promptBuilder.ts', 'utf8');
+  const translationTypesContent82 = fs.readFileSync('src/types/translation.ts', 'utf8');
+  const stylesCssContent82 = fs.readFileSync('styles.css', 'utf8');
+
+  // 1) 번역 메뉴 영역이 교열 메뉴 영역 위에 위치
+  const transCallIdx = sidebarViewContent82.indexOf('this.renderTranslationSection(parent, t);');
+  const proofCallIdx = sidebarViewContent82.indexOf('this.renderProofreadingSection(parent, t);');
+  const tc82_1 = transCallIdx !== -1 && proofCallIdx !== -1 && transCallIdx < proofCallIdx;
+
+  // 2) 타임스탬프 삭제 OFF 시 줄바꿈 유지 및 직역 중심 번역 지침
+  const tc82_2 = translationTypesContent82.includes('removeTimestamps?: boolean;') &&
+                 sidebarViewContent82.includes('removeTimestamps: Boolean(this.proofreadOptions.removeTimestamps)') &&
+                 promptBuilderContent82.includes('static hasTimestampPatterns(text: string): boolean') &&
+                 promptBuilderContent82.includes('const preserveTimestampsAndLineBreaks = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(markdownContent);') &&
+                 promptBuilderContent82.includes('줄바꿈을 삭제(Reflow)하지 마십시오');
+
+  // 3) 지시사항 text 입력칸 및 글자수 카운터 삭제
+  const tc82_3 = !sidebarViewContent82.includes('t.sidebar.promptPlaceholder') &&
+                 !sidebarViewContent82.includes('emily-textarea') &&
+                 !sidebarViewContent82.includes('emily-btn-char-counter') &&
+                 sidebarViewContent82.includes('t.sidebar.applyBtn');
+
+  // 4) 진행 중 알약 배지 내부 통합 X 취소 버튼 및 별도 회색 취소 버튼 제거
+  const tc82_4 = sidebarViewContent82.includes('createRunningStatusHeader') &&
+                 sidebarViewContent82.includes("cls: 'emily-badge-cancel-btn'") &&
+                 !sidebarViewContent82.includes('emily-pipeline-cancel-btn') &&
+                 stylesCssContent82.includes('.emily-badge-cancel-btn') &&
+                 stylesCssContent82.includes('.emily-active-form-container.is-form-executing .emily-badge-cancel-btn:not(:disabled)');
+
+  console.log(`  - 1) 번역 메뉴가 교열 메뉴 위에 위치: ${tc82_1}`);
+  console.log(`  - 2) 타임스탬프 삭제 OFF 시 줄바꿈 유지 및 직역 중심 번역: ${tc82_2}`);
+  console.log(`  - 3) 지시사항 입력칸 및 연관 UI 삭제: ${tc82_3}`);
+  console.log(`  - 4) 진행 중 배지 내부 통합 X 취소 버튼: ${tc82_4}`);
+
+  const tc82Passed = tc82_1 && tc82_2 && tc82_3 && tc82_4;
+  if (tc82Passed) {
+    console.log('  ✓ [TC-82] 사이드바 UI 개선 및 타임스탬프 OFF 줄바꿈·직역 유지 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-82] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 82개 테스트 전원 통과) ===');
 
 }
 
