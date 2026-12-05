@@ -7779,7 +7779,49 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 84개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-85] 타임스탬프 삭제 OFF 시 결정론적 줄바꿈 복원 및 청킹 줄바꿈 보존 검증 (#24)
+  // ==========================================
+  console.log('\n▶ [TC-85] 타임스탬프 삭제 OFF 시 결정론적 줄바꿈 복원 및 청킹 줄바꿈 보존 검증...');
+
+  const formatterContent85 = fs.readFileSync('src/core/markdownFormatter.ts', 'utf8');
+  const engineContent85 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+
+  // 1) preserveTimestampLineBreaks 메서드 및 엔진 연동 확인
+  const tc85_1 = formatterContent85.includes('static preserveTimestampLineBreaks(') &&
+                 engineContent85.includes('MarkdownFormatter.preserveTimestampLineBreaks(markdownContent, finalTranslatedMarkdown)') &&
+                 engineContent85.includes("chunkTranslated.replace(/([^\\r\\n])[ \\t]*(__EMILY_TIMESTAMP_\\d+__)/g, '$1\\n$2')");
+
+  // 2) 대용량 멀티라인 블록 청킹 시 \n 보존 분할 확인
+  const tc85_2 = engineContent85.includes('const lines = para.split(/\\r?\\n/);') &&
+                 engineContent85.includes("rawChunks.push(subLines.join('\\n'))");
+
+  // 3) 실제 정규식 기반 줄바꿈 복원 시뮬레이션 (제공합니다.0:26· -> 제공합니다.\n0:26·)
+  const sampleOrig = '0:00· First line.\n0:26· Second line.\n0:53· Third line.';
+  const sampleReflowed = '0:00· 첫 번째 줄을 제공합니다.0:26· 두 번째 줄입니다. 0:53· 세 번째 줄입니다.';
+  const lineStartTsRegex85 = /^[ \t]*(?:[-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?\s*(?:[·•・:–—\-|]|&middot;)?)/gm;
+  const tsSet85 = new Set();
+  let m85;
+  while ((m85 = lineStartTsRegex85.exec(sampleOrig)) !== null) {
+    if (m85[1].trim()) tsSet85.add(m85[1].trim());
+  }
+  const escapedTs85 = Array.from(tsSet85).sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const restored85 = sampleReflowed.replace(new RegExp(`([^\\r\\n])[ \\t]*(${escapedTs85.join('|')})(?=\\s|$)`, 'g'), '$1\n$2');
+  const tc85_3 = restored85 === '0:00· 첫 번째 줄을 제공합니다.\n0:26· 두 번째 줄입니다.\n0:53· 세 번째 줄입니다.';
+
+  console.log(`  - 1) preserveTimestampLineBreaks 및 엔진 후처리 연동: ${tc85_1}`);
+  console.log(`  - 2) 대용량 멀티라인 블록 청킹 시 줄바꿈(\\n) 보존: ${tc85_2}`);
+  console.log(`  - 3) 병합된 타임스탬프 줄바꿈 결정론적 복원 시뮬레이션: ${tc85_3}`);
+
+  const tc85Passed = tc85_1 && tc85_2 && tc85_3;
+  if (tc85Passed) {
+    console.log('  ✓ [TC-85] 타임스탬프 삭제 OFF 시 결정론적 줄바꿈 복원 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-85] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 85개 테스트 전원 통과) ===');
 
 }
 

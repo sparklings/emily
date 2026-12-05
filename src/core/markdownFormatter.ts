@@ -1001,4 +1001,30 @@ export class MarkdownFormatter {
 
     return target;
   }
+
+  /**
+   * 타임스탬프 삭제가 OFF 상태일 때, 원문에서 줄 시작에 위치했던 타임스탬프 앞의 줄바꿈(\n)이
+   * 번역 과정에서 유실(reflow)된 경우 결정론적으로 줄바꿈을 복원합니다.
+   */
+  static preserveTimestampLineBreaks(originalMarkdown: string, translatedMarkdown: string): string {
+    if (!originalMarkdown || !translatedMarkdown) return translatedMarkdown;
+
+    // 원문에서 줄 시작에 등장한 타임스탬프 접두사 수집 (예: "0:26·", "**0:26** ·", "[00:26]")
+    const lineStartTsRegex = /^[ \t]*(?:[-*+•]\s+)?((?:\*\*|\(|\[)?(?:\d{1,2}:)?\d{1,2}:\d{2}(?::\d{2})?(?:\*\*|\)|\])?\s*(?:[·•・:–—\-|]|&middot;)?)/gm;
+    const lineStartTimestamps = new Set<string>();
+    let match: RegExpExecArray | null;
+    while ((match = lineStartTsRegex.exec(originalMarkdown)) !== null) {
+      const ts = match[1].trim();
+      if (ts) lineStartTimestamps.add(ts);
+    }
+
+    if (lineStartTimestamps.size === 0) return translatedMarkdown;
+
+    // 번역문에서 줄 시작이 아닌 위치(앞에 개행이 없는 문장 중간)에 붙어버린 타임스탬프 앞에 \n 복원
+    const sortedTs = Array.from(lineStartTimestamps).sort((a, b) => b.length - a.length);
+    const escapedTs = sortedTs.map((ts) => ts.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const inlineTsPattern = new RegExp(`([^\\r\\n])[ \\t]*(${escapedTs.join('|')})(?=\\s|$)`, 'g');
+
+    return translatedMarkdown.replace(inlineTsPattern, '$1\n$2');
+  }
 }

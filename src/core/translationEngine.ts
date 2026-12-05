@@ -144,6 +144,11 @@ export class TranslationEngine {
       // 코드블록 내부 잔여 thinking 태그/블록 2차 정제
       chunkTranslated = MarkdownFormatter.stripThinkingProcess(chunkTranslated);
 
+      // 타임스탬프 삭제 OFF 시, LLM이 줄바꿈을 지우고 병합한 타임스탬프 토큰(__EMILY_TIMESTAMP_N__) 앞의 줄바꿈 복원
+      if (!options.removeTimestamps) {
+        chunkTranslated = chunkTranslated.replace(/([^\r\n])[ \t]*(__EMILY_TIMESTAMP_\d+__)/g, '$1\n$2');
+      }
+
       // 마스킹 토큰 원본 복원 & 프론트매터 보존
       let restoredChunk = MarkdownMasker.restore(
         chunkTranslated,
@@ -197,6 +202,9 @@ export class TranslationEngine {
           retryTranslated = retryTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
         }
         retryTranslated = MarkdownFormatter.stripThinkingProcess(retryTranslated);
+        if (!options.removeTimestamps) {
+          retryTranslated = retryTranslated.replace(/([^\r\n])[ \t]*(__EMILY_TIMESTAMP_\d+__)/g, '$1\n$2');
+        }
         const retryRestored = MarkdownMasker.restore(
           retryTranslated,
           maskResult.maskMap,
@@ -245,6 +253,11 @@ export class TranslationEngine {
     // 2. Obsidian Flavored Markdown (OFM) 전용 무손실 정규화 및 렌더링 자가 치유 수행
     // (헤딩 개행 보정, 콜아웃 연속성, 테이블 구조 정합, HTML 태그 정제 및 동아시아 볼드 조사 공백 자동 처리)
     let finalTranslatedMarkdown = MarkdownFormatter.normalizeObsidianMarkdown(accumulatedTranslatedMarkdown);
+
+    // 2-0a. 타임스탬프 삭제 OFF 시 원문 줄 시작 타임스탬프 앞 줄바꿈 결정론적 보존
+    if (!options.removeTimestamps) {
+      finalTranslatedMarkdown = MarkdownFormatter.preserveTimestampLineBreaks(markdownContent, finalTranslatedMarkdown);
+    }
 
     // 2-0. 원본 동영상 링크 및 임베드(![](https://...), <iframe...>) 100% 무손실 확정 복원
     finalTranslatedMarkdown = MarkdownFormatter.ensureVideoEmbedsPreserved(markdownContent, finalTranslatedMarkdown);
@@ -355,12 +368,33 @@ export class TranslationEngine {
       const para = rawPara.trim();
       if (!para) continue;
 
-      // 만약 단일 문단 자체가 maxChunkLength를 초과하는 경우: 문장 단위 강제 분할
+      // 만약 단일 문단 자체가 maxChunkLength를 초과하는 경우: 줄바꿈(\n) 우선 분할 후 필요 시 문장 단위 분할
       if (para.length > maxChunkLength) {
         if (currentChunkParagraphs.length > 0) {
           rawChunks.push(currentChunkParagraphs.join('\n\n'));
           currentChunkParagraphs = [];
           currentLength = 0;
+        }
+
+        const lines = para.split(/\r?\n/);
+        if (lines.length > 1) {
+          let subLines: string[] = [];
+          let subLength = 0;
+
+          for (const line of lines) {
+            if (subLength + line.length > maxChunkLength && subLines.length > 0) {
+              rawChunks.push(subLines.join('\n'));
+              subLines = [];
+              subLength = 0;
+            }
+            subLines.push(line);
+            subLength += line.length + 1;
+          }
+
+          if (subLines.length > 0) {
+            rawChunks.push(subLines.join('\n'));
+          }
+          continue;
         }
 
         const sentences = para.split(/(?<=[.?!])\s+/);

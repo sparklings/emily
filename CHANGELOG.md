@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+* **Deterministic Line-Break Preservation When `Strip timestamps` Is OFF (#24)**:
+  * Fixed `splitIntoSmartChunks` collapsing multi-line transcript paragraphs into spaces when splitting chunks over `maxChunkLength`, preserving original `\n` line breaks.
+  * Added deterministic line-break restoration before `__EMILY_TIMESTAMP_N__` placeholders and `MarkdownFormatter.preserveTimestampLineBreaks()` post-processing so timestamps originally at line starts are never merged into preceding sentences when `Strip timestamps` is OFF.
+
 ### Removed
 * **Sidebar Task Queue Stream UI & Background Queue Logic (#22)**:
   * Removed the inline task queue stream (`● RUNNING` / `◌ QUEUED` rows, `.emily-task-queue-stream`, `.emily-queue-*` styles) and background `QueuedTask` / `taskQueue` / `queueTimerInterval` logic from `EmilySidebarView`, keeping single-flight execution and the unified `실행 중 X.Xs ✕` cancel badge intact.
