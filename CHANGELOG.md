@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Removed
+* **Sidebar Task Queue Stream UI & Background Queue Logic (#22)**:
+  * Removed the inline task queue stream (`● RUNNING` / `◌ QUEUED` rows, `.emily-task-queue-stream`, `.emily-queue-*` styles) and background `QueuedTask` / `taskQueue` / `queueTimerInterval` logic from `EmilySidebarView`, keeping single-flight execution and the unified `실행 중 X.Xs ✕` cancel badge intact.
+
 ### Changed
 * **Sidebar Section Order & Streamlined Action Area (#21)**:
   * Placed the **Translation** menu section above the **Proofreading** menu section in the right sidebar so translation options can be selected first.

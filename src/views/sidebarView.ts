@@ -75,27 +75,8 @@ export interface RollingSessionData {
   sessionEl?: HTMLElement;
 }
 
-export interface QueuedTask {
-  id: string;
-  createdAt: number;
-  type: 'quick-selection' | 'custom-pipeline';
-  fileName: string;
-  filePath: string;
-  charCount: number;
-  summary: string;
-  run: () => Promise<void>;
-}
-
 export class EmilySidebarView extends ItemView {
   private plugin: EmilyPlugin;
-
-  // Task Queue State
-  public taskQueue: QueuedTask[] = [];
-  public activeTaskId: string | null = null;
-  public activeTaskSummary: string | null = null;
-  public queueContainerEl: HTMLElement | null = null;
-  private activeTaskStartTime: number | null = null;
-  private queueTimerInterval: number | null = null;
 
   // Rolling Sessions State
   private sessionCounter: number = 0;
@@ -430,119 +411,14 @@ export class EmilySidebarView extends ItemView {
     this.setupKeyboardHandlers();
   }
 
-  // Queue Manager Public API
-  public getTaskQueue(): QueuedTask[] {
-    return [...this.taskQueue];
-  }
-
-  public removeQueuedTask(id: string): boolean {
-    const idx = this.taskQueue.findIndex((t) => t.id === id);
-    if (idx !== -1) {
-      this.taskQueue.splice(idx, 1);
-      this.renderQueueStream();
-      return true;
-    }
-    return false;
-  }
-
-  public clearTaskQueue(): void {
-    this.taskQueue = [];
-    this.renderQueueStream();
-  }
-
-  private startQueueTimer(timerSpan: HTMLElement) {
-    if (this.queueTimerInterval !== null) {
-      window.clearInterval(this.queueTimerInterval);
-    }
-    const update = () => {
-      if (!this.activeTaskStartTime) return;
-      const elapsed = ((Date.now() - this.activeTaskStartTime) / 1000).toFixed(1);
-      timerSpan.setText(` · ${elapsed}s`);
-    };
-    update();
-    this.queueTimerInterval = window.setInterval(update, 200);
-  }
-
-  private stopQueueTimer() {
-    if (this.queueTimerInterval !== null) {
-      window.clearInterval(this.queueTimerInterval);
-      this.queueTimerInterval = null;
-    }
-  }
-
   public onTaskFinished() {
-    this.stopQueueTimer();
     this.isExecuting = false;
-    this.activeTaskId = null;
-    this.activeTaskSummary = null;
     this.currentAbortController = null;
-
-    if (this.taskQueue.length > 0) {
-      const nextTask = this.taskQueue.shift();
-      if (nextTask) {
-        this.activeTaskId = nextTask.id;
-        this.activeTaskSummary = nextTask.summary;
-        this.activeTaskStartTime = Date.now();
-        this.renderQueueStream();
-        void nextTask.run();
-        return;
-      }
-    }
-
     this.lockedTargetFile = null;
     this.lockedTargetView = null;
     this.setFormDisabledState(false);
     if (this.currentApplyBtn) this.currentApplyBtn.disabled = false;
     this.updateTargetDocument();
-    this.renderQueueStream();
-  }
-
-  public renderQueueStream() {
-    if (!this.queueContainerEl) return;
-    this.queueContainerEl.empty();
-    if (this.taskQueue.length === 0 && !this.activeTaskId) {
-      this.stopQueueTimer();
-      this.queueContainerEl.addClass('is-hidden');
-      return;
-    }
-    this.queueContainerEl.removeClass('is-hidden');
-
-    // Active Task row
-    if (this.activeTaskId) {
-      const activeRow = this.queueContainerEl.createDiv({ cls: 'emily-queue-row is-running' });
-      activeRow.createSpan({ text: '● RUNNING', cls: 'emily-queue-badge is-running' });
-      activeRow.createSpan({ text: ` ${this.activeTaskSummary || '작업 실행 중'}`, cls: 'emily-queue-summary' });
-      const timerSpan = activeRow.createSpan({ text: ' · 0.0s', cls: 'emily-queue-timer' });
-      this.startQueueTimer(timerSpan);
-
-      const cancelBtn = activeRow.createEl('button', {
-        cls: 'emily-queue-action-btn is-cancel',
-        text: 'Cancel',
-        attr: { type: 'button', title: '현재 작업 취소' }
-      });
-      cancelBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.currentAbortController) {
-          this.currentAbortController.abort();
-        }
-      });
-    }
-
-    // Queued Tasks rows
-    this.taskQueue.forEach((task) => {
-      const queuedRow = this.queueContainerEl!.createDiv({ cls: 'emily-queue-row is-queued' });
-      queuedRow.createSpan({ text: '◌ QUEUED', cls: 'emily-queue-badge is-queued' });
-      queuedRow.createSpan({ text: ` ${task.summary}`, cls: 'emily-queue-summary' });
-      const dismissBtn = queuedRow.createEl('button', {
-        cls: 'emily-queue-action-btn is-dismiss',
-        text: '✕',
-        attr: { type: 'button', title: '대기열에서 제거' }
-      });
-      dismissBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.removeQueuedTask(task.id);
-      });
-    });
   }
 
   public collapseThoughtStream(statusBoxEl: HTMLElement, durationSeconds: string, statusText: string = 'Thought') {
@@ -1169,10 +1045,6 @@ export class EmilySidebarView extends ItemView {
     });
     this.updateTargetDocument();
 
-    // Task Queue Stream Container (Above Status Box)
-    this.queueContainerEl = section.createDiv({ cls: 'emily-task-queue-stream is-hidden' });
-    this.renderQueueStream();
-
     // Live Status Output Box (Inside current form during execution)
     const statusBoxEl = section.createDiv({ cls: 'emily-status-box' });
     this.currentStatusBoxEl = statusBoxEl;
@@ -1335,29 +1207,9 @@ export class EmilySidebarView extends ItemView {
     }
 
     if (this.isExecuting) {
-      const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const task: QueuedTask = {
-        id: taskId,
-        createdAt: Date.now(),
-        type: 'custom-pipeline',
-        fileName: activeFile.name,
-        filePath: activeFile.path,
-        charCount: currentDoc.length,
-        summary: promptText ? `지시: "${promptText.slice(0, 18)}..." · ${activeFile.name}` : `Pipeline · ${activeFile.name}`,
-        run: async () => {
-          await this.executePipeline(applyBtn, statusBoxEl, t);
-        }
-      };
-      this.taskQueue.push(task);
-      this.renderQueueStream();
-      new Notice(`작업이 대기열에 추가되었습니다 (${this.taskQueue.length}개 대기 중)`);
+      new Notice('이미 다른 작업이 실행 중입니다. 완료 또는 취소 후 다시 시도해 주세요.');
       return;
     }
-
-    const currentTaskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    this.activeTaskId = currentTaskId;
-    this.activeTaskSummary = promptText ? `지시: "${promptText.slice(0, 18)}..." · ${activeFile.name}` : `Pipeline · ${activeFile.name}`;
-    this.renderQueueStream();
 
     void this.persistActiveOptions();
 
@@ -3297,31 +3149,10 @@ export class EmilySidebarView extends ItemView {
 
     const cleanSelected = selectedText.trimEnd();
 
-    // If already executing, enqueue into background Task Queue
     if (this.isExecuting) {
-      const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const task: QueuedTask = {
-        id: taskId,
-        createdAt: Date.now(),
-        type: 'quick-selection',
-        fileName: activeFile.name,
-        filePath: activeFile.path,
-        charCount: cleanSelected.length,
-        summary: `Selection (${cleanSelected.length.toLocaleString()}자) · ${activeFile.name}`,
-        run: async () => {
-          await this.executeQuickSelectionTranslation(editor, view, selectedText);
-        }
-      };
-      this.taskQueue.push(task);
-      this.renderQueueStream();
-      new Notice(`작업이 대기열에 추가되었습니다 (${this.taskQueue.length}개 대기 중)`);
+      new Notice('이미 다른 작업이 실행 중입니다. 완료 또는 취소 후 다시 시도해 주세요.');
       return;
     }
-
-    const currentTaskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    this.activeTaskId = currentTaskId;
-    this.activeTaskSummary = `Selection (${cleanSelected.length.toLocaleString()}자) · ${activeFile.name}`;
-    this.renderQueueStream();
 
     // 2. 에디터 선택 영역 직하단에 실시간 인라인 상태 블록 삽입
     const statusTemplate = t.commands.quickTranslateInlineStatus || '⏳ **[Assistant Emily] {lang} 번역 진행 중...** ';

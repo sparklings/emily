@@ -17,7 +17,7 @@ The formal project name is **Assistant Emily**, and the Obsidian Community Plugi
 
 ## Key Features
 
-* **Antigravity-Style Dynamic Workflow**: A clean, borderless streaming interface that replaces bulky status cards with high-contrast typography. Includes a background FIFO Task Queue for multi-hotkey continuous triggering, real-time Thought Stream with auto-collapse, live target document indicators, and an action-driven 4-stage session result layout (`[Review Diff ↗]`, `[Copy ⎘]`, `[Open File ↗]`).
+* **Antigravity-Style Dynamic Workflow**: A clean, borderless streaming interface that replaces bulky status cards with high-contrast typography. Includes real-time Thought Stream with auto-collapse, live target document indicators, unified badge cancel control (`실행 중 X.Xs ✕`), and an action-driven 4-stage session result layout (`[Review Diff ↗]`, `[Copy ⎘]`, `[Open File ↗]`).
 * **Hotkey-Driven Selection Translation & Proofreading**: Instantly trigger selection translation (`emily-quick-translate-selection-append`) or selection AI proofreading via customizable Obsidian hotkeys or editor context menu (`editor-menu`) without breaking writing flow.
 * **Markdown & OFM Syntax Token Masking**: Internal WikiLinks (`[[Note]]`), hashtags (`#tag`), LaTeX math (`$...$`), callouts (`> [!note]`), and chapter timestamps (`TOCTIME`) are isolated into dedicated placeholders prior to LLM processing to protect document structure and links.
 * **Context-Aware Professional Translation & Tone Alignment**: Supports Full Document Translation (default), Selection-Scoped Translation, and Paragraph Bilingual Parallel Alignment (1:1 sentence comparison) with consistent tone rewrites (Academic, Polite, Friendly).
@@ -81,7 +81,7 @@ Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
 | **OFM Normalization** | `Heading newline padding` | Automatically guarantees blank lines around headings (`#`–`######`) |
 | | `Callout continuity` | Restores missing `>` quote prefixes across multi-line Obsidian callouts |
 | **Workflow & UX** | `Borderless Thought Stream` | Real-time reasoning trace with auto-collapse (`Thought for X.Xs ›`) |
-| | `Background Task Queue (FIFO)` | Queues multiple translation/proofread requests sequentially with individual cancel |
+| | `Unified Cancel Badge` | Single-click `✕` cancellation integrated directly inside the running status pill badge |
 | | `Selection Hotkeys & Menu` | One-touch hotkeys for selection translation and proofreading with live inline feedback |
 | | `Action-Driven Session View` | Clean 4-stage result summary with direct diff review and target file jump links |
 

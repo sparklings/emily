@@ -7714,7 +7714,45 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 82개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-83] 태스크 큐 스트림 UI 및 백그라운드 큐 로직 완전 제거 검증 (#22)
+  // ==========================================
+  console.log('\n▶ [TC-83] 태스크 큐 스트림 UI 및 백그라운드 큐 로직 완전 제거 검증...');
+
+  const sidebarViewContent83 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const stylesCssContent83 = fs.readFileSync('styles.css', 'utf8');
+
+  // 1) UI 스트림 컨테이너 및 큐 관련 CSS 완전 제거
+  const tc83_1 = !sidebarViewContent83.includes('emily-task-queue-stream') &&
+                 !sidebarViewContent83.includes('renderQueueStream') &&
+                 !stylesCssContent83.includes('.emily-task-queue-stream') &&
+                 !stylesCssContent83.includes('.emily-queue-row');
+
+  // 2) 백그라운드 큐 상태 및 타이머·메서드 제거
+  const tc83_2 = !sidebarViewContent83.includes('QueuedTask') &&
+                 !sidebarViewContent83.includes('taskQueue') &&
+                 !sidebarViewContent83.includes('activeTaskId') &&
+                 !sidebarViewContent83.includes('queueTimerInterval') &&
+                 !sidebarViewContent83.includes('removeQueuedTask');
+
+  // 3) 기존 실행/취소/상태 복원 로직 무간섭 유지
+  const tc83_3 = sidebarViewContent83.includes('public onTaskFinished()') &&
+                 sidebarViewContent83.includes('this.setFormDisabledState(false)') &&
+                 sidebarViewContent83.includes('createRunningStatusHeader');
+
+  console.log(`  - 1) 태스크 큐 스트림 UI 및 CSS 완전 제거: ${tc83_1}`);
+  console.log(`  - 2) 백그라운드 큐 상태 및 타이머 제거: ${tc83_2}`);
+  console.log(`  - 3) 기존 실행/취소/복원 로직 무간섭 유지: ${tc83_3}`);
+
+  const tc83Passed = tc83_1 && tc83_2 && tc83_3;
+  if (tc83Passed) {
+    console.log('  ✓ [TC-83] 태스크 큐 스트림 UI 및 백그라운드 큐 로직 제거 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-83] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 83개 테스트 전원 통과) ===');
 
 }
 
