@@ -55,8 +55,44 @@ export class ProofreadingEngine {
       throw abortError;
     }
 
+    const t = getTranslation(this.displayLanguage);
+    const hasCustomInstruction = Boolean(customInstruction && customInstruction.trim());
+    const hasOtherProofOptions = Boolean(
+      options.checkSpelling ||
+      options.checkGrammar ||
+      options.improveExpression ||
+      options.searchCitation ||
+      options.checkConsistency ||
+      hasCustomInstruction
+    );
+
+    // 타임스탬프 삭제 단독 실행 시 LLM 호출 없이 로컬 결정론적 정제만 즉시 수행
+    if (options.removeTimestamps && !hasOtherProofOptions) {
+      const startTime = Date.now();
+      const timestampCleaned = MarkdownFormatter.cleanScriptTimestamps(markdownContent);
+      const items: ProofreadDiffItem[] = timestampCleaned !== markdownContent
+        ? [{
+            id: 'timestamp_clean_auto',
+            original: t.diffModal.timestampOriginal,
+            replacement: t.diffModal.timestampReplacement,
+            category: 'timestamp',
+            explanation: t.diffModal.timestampExplanation,
+            approved: true
+          }]
+        : [];
+      return {
+        items,
+        totalTimeMs: Date.now() - startTime,
+        model: 'Local Timestamp Cleaner'
+      };
+    }
+
     const lang = this.displayLanguage || 'ko';
-    const { system, user } = PromptBuilder.buildProofreadingPrompt(markdownContent, options, customInstruction, lang);
+    // 타임스탬프 정제는 cleanScriptTimestamps()가 전담하므로 LLM에는 나머지 교열 항목만 요청해 중복/토큰 낭비 방지
+    const llmOptions: ProofreadOptions = options.removeTimestamps
+      ? { ...options, removeTimestamps: false }
+      : options;
+    const { system, user } = PromptBuilder.buildProofreadingPrompt(markdownContent, llmOptions, customInstruction, lang);
 
     const response = await this.client.chatCompletion(
       [
@@ -73,9 +109,6 @@ export class ProofreadingEngine {
     if (options.checkGrammar) {
       allowedCategories.add('grammar');
     }
-    if (options.removeTimestamps) {
-      allowedCategories.add('timestamp');
-    }
     if (options.improveExpression) {
       allowedCategories.add('expression');
     }
@@ -89,12 +122,9 @@ export class ProofreadingEngine {
     let items = this.parseResponseItems(response.content);
 
     // Whitelist filtering: discard hallucinated/unrequested category items unless editor gave custom instructions
-    const hasCustomInstruction = Boolean(customInstruction && customInstruction.trim());
     if (!hasCustomInstruction && allowedCategories.size > 0) {
       items = items.filter(item => allowedCategories.has(item.category));
     }
-
-    const t = getTranslation(this.displayLanguage);
 
     if (options.removeTimestamps) {
       const timestampCleaned = MarkdownFormatter.cleanScriptTimestamps(markdownContent);

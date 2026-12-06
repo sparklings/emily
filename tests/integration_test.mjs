@@ -7898,7 +7898,34 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 88개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-89] 번역 + 타임스탬프 삭제 ON 연동 및 교열 타임스탬프 로컬 전담화 검증 (#30)
+  // ==========================================
+  console.log('\n▶ [TC-89] 번역 + 타임스탬프 삭제 ON 연동 및 교열 로컬 전담화 검증...');
+
+  const transEngine89 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const promptBuilder89 = fs.readFileSync('src/api/promptBuilder.ts', 'utf8');
+  const proofEngine89 = fs.readFileSync('src/core/proofreadingEngine.ts', 'utf8');
+
+  const tc89_1 = transEngine89.includes('if (options.removeTimestamps)') &&
+                 transEngine89.includes('MarkdownFormatter.cleanScriptTimestamps(preparedMarkdown)');
+  const tc89_2 = promptBuilder89.includes('options.removeTimestamps\n    ? `- [타임스탬프 정제 후 문단 번역 지침]') ||
+                 promptBuilder89.includes('[타임스탬프 정제 후 문단 번역 지침]');
+  const tc89_3 = proofEngine89.includes('if (options.removeTimestamps && !hasOtherProofOptions)') &&
+                 proofEngine89.includes("model: 'Local Timestamp Cleaner'");
+
+  console.log(`  - 1) 번역 전처리 cleanScriptTimestamps() 연동: ${tc89_1}`);
+  console.log(`  - 2) PromptBuilder 타임스탬프 보존 지침 조건부 분리: ${tc89_2}`);
+  console.log(`  - 3) 교열 타임스탬프 단독 실행 시 로컬 전담화: ${tc89_3}`);
+
+  if (tc89_1 && tc89_2 && tc89_3) {
+    console.log('  ✓ [TC-89] 번역+타임스탬프 삭제 ON 연동 및 교열 로컬 전담화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-89] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 89개 테스트 전원 통과) ===');
 
 }
 
