@@ -7,7 +7,7 @@
 - Documentation: https://github.com/sparklings/emily/tree/master/docs
 - Wiki: https://github.com/sparklings/emily/wiki
 - License: MIT
-- Version: 1.2.2
+- Version: 1.2.3
 - AI Backend: FreeLLMAPI (http://localhost:3001/v1)
 
 ## Core Capabilities

@@ -9,7 +9,7 @@ The formal project name is **Assistant Emily**, and the Obsidian Community Plugi
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform: Desktop Only](https://img.shields.io/badge/Platform-Desktop%20Only-orange.svg)]()
 [![Obsidian: v1.7.2+](https://img.shields.io/badge/Obsidian-v1.7.2%2B-purple.svg)](https://obsidian.md)
-[![Version: v1.2.2](https://img.shields.io/badge/Version-v1.2.2-green.svg)](CHANGELOG.md)
+[![Version: v1.2.3](https://img.shields.io/badge/Version-v1.2.3-green.svg)](CHANGELOG.md)
 [![TypeScript: Strict Mode](https://img.shields.io/badge/TypeScript-Strict%20Mode-blue.svg)]()
 [![Privacy: Direct Connection](https://img.shields.io/badge/Privacy-Direct%20Connection-success.svg)](SECURITY.md)
 
@@ -87,9 +87,12 @@ Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
 
 ---
 
-## Latest Release Information (v1.2.2)
+## Latest Release Information (v1.2.3)
 
-* **Translation + `Strip timestamps` ON Integration (#30)**:
+* **Security & Release Provenance (#33)**:
+  * Hardened `navigator.clipboard.writeText()` with explicit `try/catch` error handling and documented write-only clipboard usage (`readText` never called) in [SECURITY.md](SECURITY.md).
+  * Standardized CI-only tag releases via `.github/workflows/release.yml` so GitHub build provenance attestations are atomically generated for `main.js`, `manifest.json`, and `styles.css`.
+* **Translation + `Strip timestamps` ON Integration (v1.2.2)**:
   * Integrated `MarkdownFormatter.cleanScriptTimestamps()` preprocessing into `TranslationEngine.runTranslation()` when `Strip timestamps` is ON, enabling seamless timestamp removal and paragraph reflow during both initial translation and same-language re-translation.
   * Made `Transcript` timestamp-preservation prompt rules conditional on `!options.removeTimestamps`, and optimized standalone `Strip timestamps` proofreading to run locally without unnecessary LLM calls.
 * **Streamlined Sidebar UX & Unified Cancel Badge (v1.2.1)**:

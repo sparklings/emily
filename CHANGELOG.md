@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.3] - 2026-12-06
+
+### Security & Release
+* **Clipboard Write-Only Safety & Disclosure (#33)**:
+  * Wrapped `navigator.clipboard.writeText()` in `EmilySidebarView` with explicit `try/catch` error handling while keeping it strictly write-only and triggered solely by clicking the `Copy` (`복사 ⎘`) button.
+  * Documented the write-only clipboard policy and `1.2.x` support in `SECURITY.md`.
+* **CI-Only Artifact Attestation Release Flow (#33)**:
+  * Standardized tag-push-only releases in `AGENTS.md` so `.github/workflows/release.yml` generates cryptographic build provenance attestations (`actions/attest-build-provenance@v2`) before publishing release assets (`main.js`, `manifest.json`, `styles.css`).
+
+---
+
 ## [1.2.2] - 2026-12-06
 
 ### Fixed & Improved
