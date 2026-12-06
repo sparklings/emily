@@ -1,6 +1,6 @@
 ---
 created: 2026-10-25
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 tags:
   - assistant-emily
   - freellmapi
@@ -40,7 +40,7 @@ sources:
 ### 1.2 왜 수많은 LLM 프록시 중 FreeLLMAPI인가?
 오픈소스 생태계에는 다양한 LLM 게이트웨이(LiteLLM, One-API, Portkey 등)가 존재하지만, **Assistant Emily** 팀이 공식 권장 및 1순위 프록시 솔루션으로 **FreeLLMAPI** 를 선정한 이유는 명확합니다:
 
-* **방대한 무료 자원의 극대화**: 전 세계 **87개 무료 LLM 프로바이더**(Google Gemini, Groq, Cerebras, OpenCode Zen, Mistral, OpenRouter, Cloudflare, Cohere, Z.ai/Zhipu, NVIDIA, HuggingFace, ModelScope 등)가 제공하는 무료 티어를 하나로 결합하여 **월간 약 101억 토큰(10.1 Billion Tokens/month)**, **736개 모델 패밀리 / 1,313개 무료 엔드포인트**를 단 하나의 엔드포인트로 노출합니다.
+* **방대한 무료 자원의 극대화**: 전 세계 **87개 무료 LLM 프로바이더**(Google Gemini, Groq, Cerebras, OpenCode Zen, Mistral, OpenRouter, Cloudflare, Cohere, Z.ai/Zhipu, NVIDIA, HuggingFace, ModelScope, Puter, STT AI 등)가 제공하는 무료 티어를 하나로 결합하여 **월간 약 101억 토큰(10.1 Billion Tokens/month)**, **736개 모델 패밀리 / 1,313개 무료 엔드포인트**를 단 하나의 엔드포인트로 노출합니다. (최신 업스트림 `v0.16.66` 기준 키 없는 기본 프로바이더/미디어 어댑터 포함 지속 확장 중)
 * **다중 프로토콜 및 OpenAI 완벽 호환 인터페이스**: 표준 `/v1/chat/completions`, `/v1/responses`, `/v1/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/videos/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/models`, `/v1/docs` 규격뿐만 아니라 Anthropic Messages API(`/v1/messages`), Gemini(`/v1beta`), 옵트인 Ollama 에뮬레이션 및 MCP 서버(`/mcp`)까지 지원하므로 Assistant Emily의 기존 커스텀 OpenAI 드라이버를 코드 변경 없이 그대로 연결할 수 있습니다.
 * **지능형 다중 장애 극복 (Smart Failover & Thompson-sampling Bandit)**: 특정 프로바이더가 429(Too Many Requests) 또는 5xx 서버 에러를 반환하면, 실시간 신뢰도·속도·지능·여유 쿼터를 점수화하여 쿨다운 적용과 함께 최대 20회 시도 범위 내에서 다음 우선순위 모델로 투명하게 재라우팅합니다.
 * **서명된 모델 카탈로그 자동 업데이트**: [freellmapi.co](https://freellmapi.co)에서 Ed25519 서명 검증된 모델 카탈로그를 하루 2회 자동 동기화하여 `git pull` 없이도 신규 무료 모델과 쿼터 변경을 반영합니다. (무료 설치는 30일 주기 월간 스냅샷을 추적하며, 프리미엄 `fla_` 키 사용 시 당일 실시간 피드를 수신합니다.)

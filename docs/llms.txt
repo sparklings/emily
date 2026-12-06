@@ -7,8 +7,8 @@
 - Documentation: https://github.com/sparklings/emily/tree/master/docs
 - Wiki: https://github.com/sparklings/emily/wiki
 - License: MIT
-- Version: 1.2.0
-- AI Backend: FreeLLMAPI (https://api.freellmapi.com/v1)
+- Version: 1.2.2
+- AI Backend: FreeLLMAPI (http://localhost:3001/v1)
 
 ## Core Capabilities
 - Lossless Syntax Masking: 10-element UUID token taxonomy safeguarding Obsidian Flavored Markdown (OFM)

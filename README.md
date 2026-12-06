@@ -55,7 +55,7 @@ Assistant Emily is officially released on the [Obsidian Community Plugins Direct
 
 ### 2) FreeLLMAPI Configuration
 Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
-* **API Base URL**: `https://api.freellmapi.com/v1` (or self-hosted local instance `http://localhost:3001/v1`)
+* **API Base URL**: `http://localhost:3001/v1` (self-hosted local/desktop/Docker instance, or `http://<LAN-IP>:3001/v1`)
 * **API Key**: Enter your FreeLLMAPI unified key (`freellmapi-...`)
 * **Model**: Enter your preferred model (e.g. `dots-3-note-preview:free`, `gemini-2.5-flash`, `deepseek-chat`)
 * Click **[Test connection]** to verify online status.
@@ -103,7 +103,7 @@ For complete release details, see [CHANGELOG.md](CHANGELOG.md).
 
 * **Obsidian**: v1.7.2 or higher (Desktop only)
 * **Operating System**: Windows 10/11, macOS, Linux
-* **AI Backend**: FreeLLMAPI (`https://api.freellmapi.com/v1`)
+* **AI Backend**: FreeLLMAPI (`http://localhost:3001/v1` / [freellmapi.co](https://freellmapi.co))
 
 ---
 
