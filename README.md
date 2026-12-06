@@ -9,7 +9,7 @@ The formal project name is **Assistant Emily**, and the Obsidian Community Plugi
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform: Desktop Only](https://img.shields.io/badge/Platform-Desktop%20Only-orange.svg)]()
 [![Obsidian: v1.7.2+](https://img.shields.io/badge/Obsidian-v1.7.2%2B-purple.svg)](https://obsidian.md)
-[![Version: v1.2.1](https://img.shields.io/badge/Version-v1.2.1-green.svg)](CHANGELOG.md)
+[![Version: v1.2.2](https://img.shields.io/badge/Version-v1.2.2-green.svg)](CHANGELOG.md)
 [![TypeScript: Strict Mode](https://img.shields.io/badge/TypeScript-Strict%20Mode-blue.svg)]()
 [![Privacy: Direct Connection](https://img.shields.io/badge/Privacy-Direct%20Connection-success.svg)](SECURITY.md)
 
@@ -87,14 +87,13 @@ Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
 
 ---
 
-## Latest Release Information (v1.2.1)
+## Latest Release Information (v1.2.2)
 
-* **Streamlined Sidebar UX & Unified Cancel Badge (#21, #22, #23, #25, #28)**:
-  * Reordered the **Translation** section above **Proofreading**, removed the free-form instruction textarea and inline task queue stream, and integrated a compact `✕` cancel button directly inside the `실행 중 X.Xs` pill badge.
-  * Simplified thought stream step labels (`{lang}` only, removed duplicate chunk progress), shortened `Open file ↗` to eliminate horizontal scrollbars, and raised the floating navigator `bottom` offset to `48px` to clear Obsidian's status bar.
-* **Deterministic Timestamp Line-Break & Literal Translation Preservation (#21, #24, #26, #27)**:
-  * When `Strip timestamps` is OFF, timestamped notes preserve original line breaks (`\n\n` before non-bullet timestamps for Reading View separation) and use literal 1:1 translation, even when bold timestamp delimiters lose spaces during post-processing.
-* **FreeLLMAPI Documentation Sync**: Updated technical guides and docs to match the latest `tashfeenahmed/freellmapi` specs (87 providers, 1,313 endpoints, ~10.1B tokens/month, port `3001`, `freellmapi-...` keys).
+* **Translation + `Strip timestamps` ON Integration (#30)**:
+  * Integrated `MarkdownFormatter.cleanScriptTimestamps()` preprocessing into `TranslationEngine.runTranslation()` when `Strip timestamps` is ON, enabling seamless timestamp removal and paragraph reflow during both initial translation and same-language re-translation.
+  * Made `Transcript` timestamp-preservation prompt rules conditional on `!options.removeTimestamps`, and optimized standalone `Strip timestamps` proofreading to run locally without unnecessary LLM calls.
+* **Streamlined Sidebar UX & Unified Cancel Badge (v1.2.1)**:
+  * Reordered **Translation** above **Proofreading**, removed the custom instruction textarea and inline task queue stream, integrated a compact `✕` cancel button inside the `실행 중 X.Xs` pill badge, shortened `Open file ↗`, and raised the floating navigator `bottom` offset to `48px`.
 
 For complete release details, see [CHANGELOG.md](CHANGELOG.md).
 

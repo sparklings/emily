@@ -65,9 +65,15 @@ export class TranslationEngine {
       throw abortError;
     }
 
+    // 0-0. 타임스탬프 삭제 토글이 ON인 경우 번역/재번역 전 스크립트 타임스탬프 제거 및 문단 연결 선행 적용
+    let preparedMarkdown = markdownContent;
+    if (options.removeTimestamps) {
+      preparedMarkdown = MarkdownFormatter.cleanScriptTimestamps(preparedMarkdown);
+    }
+
     // 0-1. 음성 전사(STT) 구두점 누락으로 인한 숫자 연쇄 병합 왜곡 선제 방지
     // (예: "Claude 101 13 lessons" -> "Claude 101: 13 lessons")
-    const contentToTranslate = MarkdownFormatter.disambiguateSpokenNumberSequences(markdownContent);
+    const contentToTranslate = MarkdownFormatter.disambiguateSpokenNumberSequences(preparedMarkdown);
 
     // 1. 단락별 원문 병기(paragraph_bilingual)의 경우 전용 결정론적 파이프라인 또는 단일/청크 번역 수행
     const chunks = this.splitIntoSmartChunks(contentToTranslate, this.CHUNK_SIZE_THRESHOLD);

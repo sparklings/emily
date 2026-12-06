@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.2] - 2026-12-06
+
+### Fixed & Improved
+* **Translation + `Strip timestamps` ON Integration & Local Proofreading Optimization (#30)**:
+  * Integrated `MarkdownFormatter.cleanScriptTimestamps()` preprocessing into `TranslationEngine.runTranslation()` when `options.removeTimestamps` is `true`, ensuring re-translating or translating timestamped notes with `Strip timestamps` ON removes transcript timestamps and reflows fragmented lines into coherent paragraphs.
+  * Made the `Transcript` timestamp-preservation instruction in `PromptBuilder.buildTranslationPrompt()` conditional on `!options.removeTimestamps`.
+  * Optimized `ProofreadingEngine.runProofreading()` so standalone `Strip timestamps` runs locally via `cleanScriptTimestamps()` without an LLM call, and delegated timestamp cleaning exclusively to `cleanScriptTimestamps()` when combined with other proofreading options.
+
+---
+
 ## [1.2.1] - 2026-12-05
 
 ### Fixed
