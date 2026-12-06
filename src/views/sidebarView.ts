@@ -2501,8 +2501,15 @@ export class EmilySidebarView extends ItemView {
         });
         copyBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          void navigator.clipboard.writeText(session.translatedMarkdown || '');
-          new Notice(t.sidebar.resultCopied || (t.common.copy + ' 완료'));
+          void (async () => {
+            try {
+              await navigator.clipboard.writeText(session.translatedMarkdown || '');
+              new Notice(t.sidebar.resultCopied || (t.common.copy + ' 완료'));
+            } catch (err) {
+              console.warn('[Assistant Emily] Clipboard write failed:', err);
+              new Notice(t.sidebar.taskFailedUserNotice.replace('{msg}', 'Clipboard write failed'));
+            }
+          })();
         });
       }
 

@@ -49,8 +49,8 @@ Assistant Emily는 **FreeLLMAPI** 전용으로 설계되었습니다. 별도의 
 1. 옵시디언 설정 창 좌측 하단의 **Assistant Emily** 설정 탭을 클릭합니다.
 2. 첫 번째 서브탭인 **AI 프로바이더(AI Providers)** 로 이동합니다.
 3. 다음과 같이 설정값을 입력합니다:
-   * **API Base URL**: `https://api.freellmapi.com/v1` (로컬 자체 호스팅 시: `http://localhost:3001/v1`)
-   * **API Key**: 발급받은 FreeLLMAPI 통합 인증 키(`freellmapi-...`) 입력
+   * **API Base URL**: `http://localhost:3001/v1` (데스크톱 앱 / 로컬 Docker 기본값, 원격·LAN 서버 시 `http://<서버-IP>:3001/v1`)
+   * **API Key**: FreeLLMAPI 대시보드(`http://localhost:3001`) **Keys** 페이지에서 복사한 통합 인증 키(`freellmapi-...`) 입력
    * **Model Name**: 원하는 무료 모델 입력 (`dots-3-note-preview:free`, `gemini-2.5-flash`, `deepseek-chat` 등)
 4. 하단의 **[연결 테스트]** 버튼을 클릭합니다. 초록색 체크 뱃지(`✓ 연결 성공`)가 표시되면 정상 연결된 것입니다.
 

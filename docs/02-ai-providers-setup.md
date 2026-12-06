@@ -41,11 +41,11 @@ flowchart TD
 **FreeLLMAPI** 는 Assistant Emily의 유일한 전용 AI 프록시입니다. 개인 컴퓨터에 고성능 GPU가 없더라도, 수십 개 글로벌 AI 기업의 무료 티어를 일원화된 엔드포인트로 묶어 무제한 수준의 고품질 번역과 교열을 완전 무료로 제공합니다.
 
 1. **엔드포인트 준비**:
-   * 공식 클라우드 엔드포인트: `https://api.freellmapi.com/v1`
-   * 로컬 자체 호스팅(Docker / 데스크톱 앱): `http://localhost:3001/v1`
+   * 로컬 데스크톱 앱 / 자체 호스팅(Docker): `http://localhost:3001/v1`
+   * 홈랩 / LAN 공유 서버(`HOST_BIND=0.0.0.0`): `http://<서버-IP>:3001/v1`
 2. **설정값 입력**:
    * 옵시디언 `설정 > Assistant Emily > AI 프로바이더` 로 이동합니다.
-   * **API Base URL**: `https://api.freellmapi.com/v1` 입력
+   * **API Base URL**: `http://localhost:3001/v1` 입력 (원격 서버 사용 시 해당 서버 주소 입력)
    * **API Key**: 발급받은 FreeLLMAPI 통합 인증 키(`freellmapi-...`) 입력
    * **Model Name**: 원하는 모델을 입력합니다.
      * `dots-3-note-preview:free` (노트 요약 및 가벼운 번역에 최적)
@@ -74,7 +74,7 @@ flowchart TD
 
     subgraph D2 ["노트북 B (Travel Laptop)"]
         B_ID["기기 ID: MAC-LAPTOP-02"]
-        B_Conf["프로필: FreeLLMAPI 클라우드<br/>https://api.freellmapi.com/v1"]
+        B_Conf["프로필: FreeLLMAPI 홈랩/LAN<br/>http://192.168.x.x:3001/v1"]
     end
 
     Sync <--> D1

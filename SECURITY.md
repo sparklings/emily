@@ -4,7 +4,8 @@
 
 | Version | Supported | Security & Maintenance Updates |
 |---|---|---|
-| 1.1.x | :white_check_mark: | Active support |
+| 1.2.x | :white_check_mark: | Active support |
+| 1.1.x | :white_check_mark: | Maintenance & security fixes |
 | 1.0.x | :white_check_mark: | Critical patches only |
 | < 1.0 | :x: | End of life (deprecated) |
 
@@ -26,6 +27,10 @@
 ### 3. Syntax Masking & Zero Content Loss
 * Markdown links, tags, frontmatter, LaTeX math formulas, and code blocks are protected using client-side in-memory regex tokens before dispatch.
 * No raw file metadata or file system paths outside the document are shared with the LLM.
+
+### 4. Clipboard Access Disclosure (Write-Only)
+* Assistant Emily **never reads** from the system clipboard (`navigator.clipboard.readText` is never called).
+* Clipboard access is strictly **write-only** (`navigator.clipboard.writeText`) and is triggered **only when the user explicitly clicks** the `Copy` (`복사 ⎘`) button on a completed session result in the sidebar.
 
 ---
 

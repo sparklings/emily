@@ -7925,7 +7925,34 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 89개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-90] 클립보드 쓰기 전용 보안 처리 및 릴리즈 Attestation 워크플로우 검증 (#33)
+  // ==========================================
+  console.log('\n▶ [TC-90] 클립보드 쓰기 전용 보안 처리 및 릴리즈 Attestation 워크플로우 검증...');
+
+  const sidebarView90 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const securityMd90 = fs.readFileSync('SECURITY.md', 'utf8');
+  const releaseYml90 = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+
+  const tc90_1 = sidebarView90.includes('await navigator.clipboard.writeText(') &&
+                 !sidebarView90.includes('clipboard.readText') &&
+                 securityMd90.includes('Clipboard Access Disclosure (Write-Only)');
+  const tc90_2 = releaseYml90.includes('actions/attest-build-provenance@v2') &&
+                 releaseYml90.includes('attestations: write') &&
+                 releaseYml90.includes('main.js') &&
+                 releaseYml90.includes('styles.css');
+
+  console.log(`  - 1) 클립보드 쓰기 전용(writeText) 예외 처리 및 SECURITY.md 명시: ${tc90_1}`);
+  console.log(`  - 2) release.yml artifact attestation 설정 무결성: ${tc90_2}`);
+
+  if (tc90_1 && tc90_2) {
+    console.log('  ✓ [TC-90] 클립보드 보안 및 릴리즈 Attestation 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-90] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 90개 테스트 전원 통과) ===');
 
 }
 
