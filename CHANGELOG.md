@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Fixed
+* **Automatic Hostname Detection & Isolated Device Provider Binding (#34)**:
+  * Connected `getDeviceHostname()` to runtime `os.hostname()` detection with consistent normalization (`normalizeHostname`, trimming `.local` and trailing dots) without writing the detected hostname into synced `data.json`.
+  * Removed global setting overwrites (`defaultProviderId`, `apiBaseUrl`, `apiKey`, `modelName`) from `setDeviceProviderBinding()` and the `이 기기에 적용` button handler in `settingsTab.ts` so OneDrive-synced vaults no longer mix up per-PC FreeLLMAPI keys.
+  * Scoped `getCandidateKeys()` for 401 auto-probe to the current device's effective provider and matching legacy profile hostnames only.
+  * Added a current device hostname/binding summary bar to the AI Provider dashboard and documented local-only hostname usage in `SECURITY.md` and `docs/02-ai-providers-setup.md`.
+
+---
+
 ## [1.2.3] - 2026-12-06
 
 ### Security & Release

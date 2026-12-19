@@ -32,6 +32,11 @@
 * Assistant Emily **never reads** from the system clipboard (`navigator.clipboard.readText` is never called).
 * Clipboard access is strictly **write-only** (`navigator.clipboard.writeText`) and is triggered **only when the user explicitly clicks** the `Copy` (`복사 ⎘`) button on a completed session result in the sidebar.
 
+### 5. Local Hostname Identification Disclosure
+* On desktop (`isDesktopOnly: true`), Assistant Emily reads `os.hostname()` solely at runtime to normalize a local configuration key for per-device provider binding (`deviceMappings[hostname]`).
+* Hostnames are **never transmitted** to external servers, LLM API requests, or telemetry logs.
+* Hostname-to-provider bindings stored in `data.json` may sync with your vault if you use a sync service (such as OneDrive or Obsidian Sync).
+
 ---
 
 ## Reporting a Vulnerability
