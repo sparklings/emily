@@ -1,6 +1,6 @@
 ---
 created: 2026-10-25
-last_updated: 2026-12-06
+last_updated: 2026-12-20
 tags:
   - assistant-emily
   - freellmapi
@@ -40,9 +40,9 @@ sources:
 ### 1.2 왜 수많은 LLM 프록시 중 FreeLLMAPI인가?
 오픈소스 생태계에는 다양한 LLM 게이트웨이(LiteLLM, One-API, Portkey 등)가 존재하지만, **Assistant Emily** 팀이 공식 권장 및 1순위 프록시 솔루션으로 **FreeLLMAPI** 를 선정한 이유는 명확합니다:
 
-* **방대한 무료 자원의 극대화**: 전 세계 **87개 무료 LLM 프로바이더**(Google Gemini, Groq, Cerebras, OpenCode Zen, Mistral, OpenRouter, Cloudflare, Cohere, Z.ai/Zhipu, NVIDIA, HuggingFace, ModelScope, Puter, STT AI 등)가 제공하는 무료 티어를 하나로 결합하여 **월간 약 101억 토큰(10.1 Billion Tokens/month)**, **736개 모델 패밀리 / 1,313개 무료 엔드포인트**를 단 하나의 엔드포인트로 노출합니다. (최신 업스트림 `v0.16.66` 기준 키 없는 기본 프로바이더/미디어 어댑터 포함 지속 확장 중)
-* **다중 프로토콜 및 OpenAI 완벽 호환 인터페이스**: 표준 `/v1/chat/completions`, `/v1/responses`, `/v1/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/videos/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/models`, `/v1/docs` 규격뿐만 아니라 Anthropic Messages API(`/v1/messages`), Gemini(`/v1beta`), 옵트인 Ollama 에뮬레이션 및 MCP 서버(`/mcp`)까지 지원하므로 Assistant Emily의 기존 커스텀 OpenAI 드라이버를 코드 변경 없이 그대로 연결할 수 있습니다.
-* **지능형 다중 장애 극복 (Smart Failover & Thompson-sampling Bandit)**: 특정 프로바이더가 429(Too Many Requests) 또는 5xx 서버 에러를 반환하면, 실시간 신뢰도·속도·지능·여유 쿼터를 점수화하여 쿨다운 적용과 함께 최대 20회 시도 범위 내에서 다음 우선순위 모델로 투명하게 재라우팅합니다.
+* **방대한 무료 자원의 극대화**: 전 세계 **87개 무료 LLM 프로바이더**(Google Gemini, Groq, Cerebras, OpenCode Zen, Mistral, OpenRouter, Cloudflare, Cohere, Z.ai/Zhipu, NVIDIA, HuggingFace, ModelScope, Puter, STT AI 등)가 제공하는 무료 티어를 하나로 결합하여 **월간 약 101억 토큰(10.1 Billion Tokens/month)**, **736개 모델 패밀리 / 1,313개 무료 엔드포인트**를 단 하나의 엔드포인트로 노출합니다. (최신 업스트림 `v0.16.78` 기준 60db, Munito, Meldport, VoidAI, ElectronHub, HF Spaces, Cloudinary/Nyckel 등 신규·확장 어댑터 및 410 은퇴 모델 자동 격리 지속 반영)
+* **다중 프로토콜 및 OpenAI 완벽 호환 인터페이스**: 표준 `/v1/chat/completions`, `/v1/responses`, `/v1/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/videos/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/models`, `/v1/docs` 규격뿐만 아니라 Anthropic Messages API(`/v1/messages` — 기본값은 라우팅 별칭으로 동작), Gemini(`/v1beta`), 옵트인 Ollama 에뮬레이션 및 MCP 서버(`/mcp`)까지 지원하므로 Assistant Emily의 기존 커스텀 OpenAI 드라이버를 코드 변경 없이 그대로 연결할 수 있습니다.
+* **지능형 다중 장애 극복 (Smart Failover & Thompson-sampling Bandit)**: 특정 프로바이더가 429(Too Many Requests) 또는 5xx 서버 에러를 반환하면, 실시간 신뢰도·속도·지능·여유 쿼터를 점수화하여 교차 모델 쿨다운(cross-model cooldown) 적용과 함께 최대 20회 시도 범위 내에서 다음 우선순위 모델로 투명하게 재라우팅합니다. 또한 HTTP 410으로 은퇴된 모델은 카탈로그에서 제외될 때까지 자동 비활성화됩니다.
 * **서명된 모델 카탈로그 자동 업데이트**: [freellmapi.co](https://freellmapi.co)에서 Ed25519 서명 검증된 모델 카탈로그를 하루 2회 자동 동기화하여 `git pull` 없이도 신규 무료 모델과 쿼터 변경을 반영합니다. (무료 설치는 30일 주기 월간 스냅샷을 추적하며, 프리미엄 `fla_` 키 사용 시 당일 실시간 피드를 수신합니다.)
 * **로컬 우선 보안 아키텍처**: 모든 프로바이더 API 키는 로컬 SQLite 데이터베이스(`server/data/freeapi.db`)에 **AES-256-GCM**으로 암호화되어 보관되며, 요청 시 메모리 내에서만 복호화됩니다. 클라이언트 앱에는 오직 하나의 내부 통합 토큰(`freellmapi-...`)만 발급됩니다.
 * **경량성 및 크로스 플랫폼 배포**: Node.js 20+ 기반으로 유휴 메모리 사용량(RSS)이 약 40MB에 불과하며, Windows(Microsoft Store 서명 앱 및 `.exe`/`.zip`), macOS(`.dmg`/`.zip`), Android(Google Play / Termux), iOS, Docker Compose, Linux 데몬 등 어떤 환경에서도 손쉽게 배포할 수 있습니다.
@@ -108,7 +108,7 @@ FreeLLMAPI는 모델 요청 파라미터(`model`)에 접미사 또는 가상 모
 | `fusion` | 가상 모델로, 복수의 무료 모델에 병렬 질의한 뒤 Judge 모델이 최종 답변을 합성(Synthesis)하여 반환합니다. |
 
 > [!TIP]
-> **작업 유형 힌트 헤더 (`X-FreeLLM-Task-Type`)**: 요청 헤더에 `X-FreeLLM-Task-Type: code | chat | auto`를 전달하면 코드 작업 시 지능 가중치를 높이고, 일반 대화 시 속도 가중치를 높여 라우팅을 미세 조정할 수 있습니다. (또한 Tool-call Rescue, 30분 Sticky Sessions, 옵트인 Prompt Compression 기능도 내장되어 있습니다.)
+> **작업 유형 힌트 헤더 (`X-FreeLLM-Task-Type`)**: 요청 헤더에 `X-FreeLLM-Task-Type: code | chat | auto`를 전달하면 코드 작업 시 지능 가중치를 높이고, 일반 대화 시 속도 가중치를 높여 라우팅을 미세 조정할 수 있습니다. (또한 키워드 기반 체인 라우팅 규칙, 모델별 egress/Fetch Relay 설정, Tool-call Rescue, 30분 Sticky Sessions, 옵트인 Prompt Compression 기능도 내장되어 있습니다.)
 
 ---
 
@@ -260,6 +260,9 @@ FreeLLMAPI 대시보드는 전 세계 60개 언어를 기본 지원합니다. �
 +-----------------------------------------------------------------------+
 ```
 
+> [!TIP]
+> **다중 PC(OneDrive 동기화) 환경에서의 키 분리**: FreeLLMAPI는 PC마다 고유 통합 키(`freellmapi-...`)를 발급합니다. Assistant Emily는 데스크톱 런타임의 `os.hostname()`을 자동 감지·정규화하여 `deviceMappings[hostname]`에 기기별 프로바이더를 독립 바인딩하므로(`📍 이 기기에 적용` 시 전역 설정을 덮어쓰지 않음), 여러 PC에서 동일한 볼트를 동기화해도 키 충돌 없이 각 PC의 로컬 FreeLLMAPI에 연결할 수 있습니다.
+
 ### 5.2 대용량 유튜브 스크립트(##Transcript) 번역 및 교열 실증
 유튜브 클리핑 노트의 대용량 텍스트 번역 시 Assistant Emily와 FreeLLMAPI의 결합 동작 방식:
 1. 사용자가 `## Transcript` 블록을 지정하고 번역 명령 실행.
@@ -327,7 +330,7 @@ X-Response-Time-Ms: 412
 | `All providers exhausted (429)` | 등록된 프로바이더의 무료 일일/분당 쿼터가 일시 소진됨 | 대시보드에서 추가 프로바이더(Cerebras, Mistral, Google 등)의 무료 키를 2~3개 더 등록하여 풀을 확장하십시오. |
 | `docker: connect ECONNREFUSED` | Docker 컨테이너가 정상 기동되지 않았거나 포트 충돌 | `docker compose ps` 명령어로 상태 확인 후, 이미 3001 포트를 사용하는 프로세스가 있다면 `.env` 에서 `PORT=3002` 로 변경하십시오. |
 | `Invalid Bearer Token (401)` | Assistant Emily에 입력된 API 키가 마스터 키와 불일치 | 대시보드(http://localhost:3001)의 **Keys** 페이지 상단에서 `freellmapi-...` 키를 다시 복사하여 플러그인 설정에 붙여넣으십시오. |
-| 호스트 로컬 VPN/프록시 환경에서 연결 실패 | Docker 컨테이너 격리로 호스트의 프록시를 찾지 못함 | `.env` 파일에 `PROXY_URL=socks5h://host.docker.internal:7890` 과 같이 호스트 게이트웨이 주소를 명시하십시오. |
+| 호스트 로컬 VPN/프록시 환경에서 연결 실패 | Docker 컨테이너 격리로 호스트의 프록시를 찾지 못함 | `.env` 파일에 `PROXY_URL=socks5h://host.docker.internal:7890` 과 같이 호스트 게이트웨이 주소를 명시하십시오. (VPS 외부 공개 환경에서는 `FREEAPI_BLOCK_PRIVATE_PROVIDER_URLS=true` 설정으로 대시보드 프록시/Fetch Relay의 사설·루프백 URL을 함께 차단할 수 있습니다.) |
 
 ### 7.2 안전한 데이터 백업
 FreeLLMAPI의 모든 설정, 등록된 키, 통계 데이터는 SQLite 데이터베이스에 저장됩니다. 서버를 이전하거나 백업할 때는 다음 두 가지 요소를 반드시 함께 보관해야 합니다:

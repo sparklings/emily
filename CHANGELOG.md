@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+* **FreeLLMAPI Technical Guide Sync (`v0.16.78`) (#35)**:
+  * Updated `docs/freellmapi-technical-guide.md` to reflect upstream `tashfeenahmed/freellmapi` `v0.16.78` changes (new/expanded adapters including 60db, Munito, Meldport, VoidAI, ElectronHub, HF Spaces, and Cloudinary/Nyckel; cross-model cooldown and 410-retired model handling; keyword chain routing, egress/Fetch Relay, and `FREEAPI_BLOCK_PRIVATE_PROVIDER_URLS` proxy checks; plus Assistant Emily `os.hostname()` multi-PC isolation guidance).
+
 ### Fixed
 * **Automatic Hostname Detection & Isolated Device Provider Binding (#34)**:
   * Connected `getDeviceHostname()` to runtime `os.hostname()` detection with consistent normalization (`normalizeHostname`, trimming `.local` and trailing dots) without writing the detected hostname into synced `data.json`.
