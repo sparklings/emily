@@ -1,4 +1,4 @@
-import * as os from 'os';
+import { hostname as osHostname } from 'os';
 import { EmilySettings, DeviceKeyProfile, AIProviderConfig } from '../types/settings';
 
 /**
@@ -15,7 +15,7 @@ export function normalizeHostname(raw: string): string {
  */
 export function getDetectedOsHostname(): string {
   try {
-    const raw = typeof os.hostname === 'function' ? os.hostname() : '';
+    const raw: string = osHostname();
     return raw ? normalizeHostname(raw) : '';
   } catch {
     return '';
