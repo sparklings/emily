@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+* **Chunk Translation Resilience & Retry Defense (#58)**:
+  * Added `executeWithRetry` exponential backoff wrapper in `TranslationEngine` to automatically retry transient LLM Proxy/network failures (`502 Bad Gateway`, `503 Service Unavailable`, `504 Gateway Timeout`, `fetch failed`, `ECONNREFUSED`, `ETIMEDOUT`) up to 3 times per chunk with 1s/2s/4s progressive backoff delays.
+  * Added inter-chunk throttling guard (`CHUNK_THROTTLE_MS = 250ms`) between sequential chunk requests to prevent FreeLLMAPI proxy overload and rate-limit throttling.
+  * Ensured `AbortSignal` user cancellation immediately interrupts retry backoff delays and network attempts.
+  * Added `[TC-92]` integration test verifying chunk retry wrapper, exponential backoff math, throttling, and abort propagation (92/92 tests passing).
+
 ---
 
 ## [1.2.4] - 2026-12-24

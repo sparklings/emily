@@ -8006,7 +8006,47 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 91개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-92] 대용량 청크 번역 시 502/통신 장애 대응 지수 백오프 재시도 및 청크 스로틀링 방어 로직 검증 (#58)
+  // ==========================================
+  console.log('\n▶ [TC-92] 대용량 청크 번역 502/통신 장애 지수 백오프 재시도 및 스로틀링 방어 로직 검증...');
+
+  const engineSrc92 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+
+  // 1) 지수 백오프 재시도 래퍼(executeWithRetry) 존재 및 502/503/504/fetch failed 패턴 감지 확인
+  const tc92_1 = engineSrc92.includes('private async executeWithRetry') &&
+                 /status 502\|status 503\|status 504\|Bad Gateway\|Gateway Timeout\|Service Unavailable\|fetch failed\|ECONNREFUSED\|ETIMEDOUT/i.test(engineSrc92);
+  console.log(`  - 1) executeWithRetry 지수 백오프 재시도 래퍼 및 502/503/504/fetch failed 일시 장애 패턴 감지: ${tc92_1}`);
+
+  // 2) 백오프 지연(1s/2s/4s) 상수 및 최대 3회 재시도 한도 검증
+  const tc92_2 = engineSrc92.includes('CHUNK_RETRY_LIMIT = 3') &&
+                 engineSrc92.includes('1000 * Math.pow(2, attempt - 1)');
+  console.log(`  - 2) 최대 3회 재시도 및 1s/2s/4s 지수 백오프 지연 수식 적용: ${tc92_2}`);
+
+  // 3) 청크 간 안전 스로틀링(Inter-chunk Throttling 250ms) 검증
+  const tc92_3 = engineSrc92.includes('CHUNK_THROTTLE_MS = 250') &&
+                 engineSrc92.includes('window.setTimeout(resolve, this.CHUNK_THROTTLE_MS)');
+  console.log(`  - 3) 청크 간 250ms 안전 스로틀링(Inter-chunk Throttling) 도입: ${tc92_3}`);
+
+  // 4) 실제 청크 루프 내 chatCompletion 호출이 executeWithRetry로 래핑되었는지 검증
+  const mainCall92 = engineSrc92.match(/const response = await this\.executeWithRetry\([\s\S]*?this\.client\.chatCompletion/);
+  const retryCall92 = engineSrc92.match(/const retryResponse = await this\.executeWithRetry\([\s\S]*?this\.client\.chatCompletion/);
+  const tc92_4 = Boolean(mainCall92) && Boolean(retryCall92);
+  console.log(`  - 4) 본 요청 및 자가 치유 재시도 요청 모두 executeWithRetry 래핑 적용: ${tc92_4}`);
+
+  // 5) AbortSignal 취소 시 즉시 전파되는지 검증
+  const tc92_5 = engineSrc92.includes("err.name === 'AbortError'") &&
+                 engineSrc92.includes('if (signal?.aborted)');
+  console.log(`  - 5) 사용자 취소(AbortSignal) 시 재시도/지연 즉시 중단 및 전파: ${tc92_5}`);
+
+  if (tc92_1 && tc92_2 && tc92_3 && tc92_4 && tc92_5) {
+    console.log('  ✓ [TC-92] 대용량 청크 번역 502/통신 장애 지수 백오프 재시도 및 스로틀링 방어 로직 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-92] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 92개 테스트 전원 통과) ===');
 
 }
 

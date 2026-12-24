@@ -18,6 +18,8 @@ export class TranslationEngine {
   private app: App;
   private displayLanguage?: string;
   private readonly CHUNK_SIZE_THRESHOLD = 1800;
+  private readonly CHUNK_RETRY_LIMIT = 3;
+  private readonly CHUNK_THROTTLE_MS = 250;
 
   constructor(client: LLMProxyClient, app: App, displayLanguage?: string) {
     this.client = client;
@@ -28,6 +30,53 @@ export class TranslationEngine {
   /** UI 표시 언어 변경 동기화 */
   setDisplayLanguage(lang?: string) {
     this.displayLanguage = lang;
+  }
+
+  /**
+   * 일시적 네트워크/프록시 장애(502/503/504/fetch failed 등)에 대해 지수 백오프 재시도를 수행합니다.
+   * FreeLLMAPI의 업스트림 다중 장애 극복(Failover) 아키텍처를 클라이언트 파이프라인에서 보조합니다.
+   */
+  private async executeWithRetry<T>(
+    requestFn: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= this.CHUNK_RETRY_LIMIT; attempt++) {
+      if (signal?.aborted) {
+        const abortError = new Error('Task was cancelled by the user.');
+        abortError.name = 'AbortError';
+        throw abortError;
+      }
+
+      try {
+        return await requestFn();
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+
+        // 사용자 취소(AbortError)는 즉시 전파
+        if (err instanceof Error && err.name === 'AbortError') {
+          throw err;
+        }
+
+        // 일시적 네트워크/게이트웨이 장애 여부 판별
+        const isTransientError = /status 502|status 503|status 504|Bad Gateway|Gateway Timeout|Service Unavailable|fetch failed|ECONNREFUSED|ETIMEDOUT|Network Error|socket hang up/i.test(errMsg);
+
+        lastError = err instanceof Error ? err : new Error(errMsg);
+
+        if (!isTransientError) {
+          throw err;
+        }
+
+        if (attempt < this.CHUNK_RETRY_LIMIT) {
+          const backoffMs = 1000 * Math.pow(2, attempt - 1);
+          console.warn(`[Assistant Emily] Transient network error on attempt ${attempt}/${this.CHUNK_RETRY_LIMIT}: ${errMsg}. Retrying in ${backoffMs}ms...`);
+          await new Promise(resolve => window.setTimeout(resolve, backoffMs));
+        }
+      }
+    }
+
+    throw lastError || new Error('Max retry attempts exceeded for LLM request.');
   }
 
   /**
@@ -112,16 +161,25 @@ export class TranslationEngine {
         customInstruction
       );
 
-      const response = await this.client.chatCompletion(
-        [
-          { role: 'system', content: system },
-          { role: 'user', content: user }
-        ],
-        {
-          temperature: 0.3,
-          max_tokens: 4096,
-          signal
-        }
+      // 청크 간 안전 스로틀링 (Inter-chunk Throttling): 연속 요청으로 인한 프록시 부하 방지
+      if (i > 0) {
+        await new Promise(resolve => window.setTimeout(resolve, this.CHUNK_THROTTLE_MS));
+      }
+
+      // 지수 백오프 재시도 래퍼 적용 (502/503/504/fetch failed 등 일시적 통신 장애 대응)
+      const response = await this.executeWithRetry(
+        () => this.client.chatCompletion(
+          [
+            { role: 'system', content: system },
+            { role: 'user', content: user }
+          ],
+          {
+            temperature: 0.3,
+            max_tokens: 4096,
+            signal
+          }
+        ),
+        signal
       );
 
       if (response.finish_reason === 'length') {
@@ -180,16 +238,19 @@ export class TranslationEngine {
           ? '\nPreserve all timestamps and original line breaks (\\n) 1:1 without merging/reflowing lines, and translate literally line by line.'
           : '';
         const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.${preserveLineBreaksNote}\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
-        const retryResponse = await this.client.chatCompletion(
-          [
-            { role: 'system', content: `You are an exact markdown translator. Output ONLY the translated markdown text in ${options.targetLanguage}. Do NOT write any thoughts, notes, or explanations.` },
-            { role: 'user', content: retryUserPrompt }
-          ],
-          {
-            temperature: 0.1,
-            max_tokens: 4096,
-            signal
-          }
+        const retryResponse = await this.executeWithRetry(
+          () => this.client.chatCompletion(
+            [
+              { role: 'system', content: `You are an exact markdown translator. Output ONLY the translated markdown text in ${options.targetLanguage}. Do NOT write any thoughts, notes, or explanations.` },
+              { role: 'user', content: retryUserPrompt }
+            ],
+            {
+              temperature: 0.1,
+              max_tokens: 4096,
+              signal
+            }
+          ),
+          signal
         );
 
         lastResponse = retryResponse;
