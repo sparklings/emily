@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Scoped `getCandidateKeys()` for 401 auto-probe to the current device's effective provider and matching legacy profile hostnames only.
   * Added a current device hostname/binding summary bar to the AI Provider dashboard and documented local-only hostname usage in `SECURITY.md` and `docs/02-ai-providers-setup.md`.
 
+### Removed
+* **Unused OG Image Tooling (#36)**:
+  * Removed `scripts/generate_og_image.py` and its outputs (`docs/og-image.png`, `docs/og-image.jpg`). The social preview image was unreferenced anywhere in the repository, and the generator hardcoded an outdated version badge (`v1.1.2`) and Windows-only font paths.
+
 ---
 
 ## [1.2.3] - 2026-12-06
