@@ -7960,7 +7960,8 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
   const dkmContent91 = fs.readFileSync('src/utils/deviceKeyManager.ts', 'utf8');
   const settingsTab91 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
 
-  const tc91_1 = dkmContent91.includes("import * as os from 'os';") &&
+  const tc91_1 = dkmContent91.includes("import { hostname as osHostname } from 'os';") &&
+                 dkmContent91.includes('osHostname()') &&
                  dkmContent91.includes('export function normalizeHostname(') &&
                  dkmContent91.includes('export function getDetectedOsHostname(') &&
                  dkmContent91.includes('return getDetectedOsHostname();');
