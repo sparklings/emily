@@ -15,6 +15,7 @@ export function normalizeHostname(raw: string): string {
  */
 export function getDetectedOsHostname(): string {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- 심사 환경의 타입 체커가 @types/node를 해석하지 못해 os 모듈이 error/any 타입으로 처리되어 발생하는 오탐 제거 (런타임 안전성은 하위 try/catch로 보장)
     const raw: string = osHostname();
     return raw ? normalizeHostname(raw) : '';
   } catch {

@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Updated `docs/freellmapi-technical-guide.md` to reflect upstream `tashfeenahmed/freellmapi` `v0.16.78` changes (new/expanded adapters including 60db, Munito, Meldport, VoidAI, ElectronHub, HF Spaces, and Cloudinary/Nyckel; cross-model cooldown and 410-retired model handling; keyword chain routing, egress/Fetch Relay, and `FREEAPI_BLOCK_PRIVATE_PROVIDER_URLS` proxy checks; plus Assistant Emily `os.hostname()` multi-PC isolation guidance).
 
 ### Fixed
+* **Review Follow-up: Eliminate Residual `no-unsafe-*` Warnings on `os.hostname()` (#38)**:
+  * Added a justified inline ESLint exception (`no-unsafe-assignment`, `no-unsafe-call`) around the single `osHostname()` call in `getDetectedOsHostname()`, eliminating the two remaining type-aware lint warnings raised by the community plugin review environment, where `@types/node` is not resolved and the `os` module falls back to an `error`/`any` type.
+  * Runtime safety is unchanged: the existing `try/catch` still guarantees an empty-string fallback when host detection fails.
 * **Automatic Hostname Detection & Isolated Device Provider Binding (#34)**:
   * Connected `getDeviceHostname()` to runtime `os.hostname()` detection with consistent normalization (`normalizeHostname`, trimming `.local` and trailing dots) without writing the detected hostname into synced `data.json`.
   * Removed global setting overwrites (`defaultProviderId`, `apiBaseUrl`, `apiKey`, `modelName`) from `setDeviceProviderBinding()` and the `이 기기에 적용` button handler in `settingsTab.ts` so OneDrive-synced vaults no longer mix up per-PC FreeLLMAPI keys.
