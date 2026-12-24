@@ -1,4 +1,27 @@
+import { hostname as osHostname } from 'os';
 import { EmilySettings, DeviceKeyProfile, AIProviderConfig } from '../types/settings';
+
+/**
+ * 호스트명을 정규화합니다. (앞뒤 공백 제거, 소문자 통일, macOS '.local' 및 끝 점 제거)
+ * - 로컬 설정 분기 키로만 사용되며 외부 서버·LLM 요청·로그로 전송하지 않습니다.
+ */
+export function normalizeHostname(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\.local$/i, '').replace(/\.$/, '');
+}
+
+/**
+ * 런타임에서 OS 호스트명을 자동 감지하여 정규화한 값을 반환합니다.
+ * - 동기화되는 data.json에 저장하지 않고 매번 런타임에 계산합니다.
+ */
+export function getDetectedOsHostname(): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- 심사 환경의 타입 체커가 @types/node를 해석하지 못해 os 모듈이 error/any 타입으로 처리되어 발생하는 오탐 제거 (런타임 안전성은 하위 try/catch로 보장)
+    const raw: string = osHostname();
+    return raw ? normalizeHostname(raw) : '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * 등록된 전체 AI 프로바이더 목록을 반환합니다.
@@ -20,7 +43,7 @@ export function getEffectiveProviderForDevice(
   const providers = settings.providers || [];
   if (providers.length === 0) return null;
 
-  const currentHost = (customHost || getDeviceHostname(settings) || 'default').toLowerCase().trim();
+  const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
   const mappings = settings.deviceMappings || {};
 
   // 1. 해당 기기의 독립 바인딩 맵 확인
@@ -59,7 +82,7 @@ export function getEffectiveModelForDevice(
   settings: EmilySettings,
   customHost?: string
 ): string {
-  const currentHost = (customHost || getDeviceHostname(settings) || 'default').toLowerCase().trim();
+  const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
   const mappings = settings.deviceMappings || {};
 
   // 1. 기기 바인딩에 명시된 모델 ID
@@ -84,7 +107,8 @@ export function getEffectiveModelForDevice(
 
 /**
  * 현재 기기(또는 지정된 호스트명)에 활성화할 프로바이더 및 모델을 독립적으로 바인딩합니다.
- * (원드라이브로 다른 PC와 data.json을 공유해도 각 PC의 호스트 키가 독립 보존됨)
+ * - 전역 defaultProviderId, modelName, apiBaseUrl, apiKey를 덮어쓰지 않고
+ *   오직 deviceMappings[currentHost]만 갱신하여 OneDrive 다중 PC 동기화 충돌을 방지합니다.
  */
 export function setDeviceProviderBinding(
   settings: EmilySettings,
@@ -92,33 +116,23 @@ export function setDeviceProviderBinding(
   modelId?: string,
   customHost?: string
 ): void {
-  const currentHost = (customHost || getDeviceHostname(settings) || 'default').toLowerCase().trim();
+  const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
   if (!settings.deviceMappings) {
     settings.deviceMappings = {};
   }
   const existing = settings.deviceMappings[currentHost] || { providerId };
+  let resolvedModelId = modelId !== undefined ? modelId : existing.modelId;
+
+  const prov = (settings.providers || []).find((p) => p.id === providerId.trim());
+  if (prov && !resolvedModelId && prov.models && prov.models.length > 0) {
+    const enabledModel = prov.models.find((m) => m.enabled);
+    resolvedModelId = enabledModel ? enabledModel.id : prov.models[0].id;
+  }
+
   settings.deviceMappings[currentHost] = {
     providerId: providerId.trim(),
-    modelId: modelId !== undefined ? modelId : existing.modelId
+    modelId: resolvedModelId
   };
-
-  // 전역 기본 프로바이더 및 모델 동기화
-  settings.defaultProviderId = providerId.trim();
-  const prov = (settings.providers || []).find((p) => p.id === providerId.trim());
-  if (prov) {
-    if (modelId) {
-      settings.modelName = modelId;
-    } else if (prov.models && prov.models.length > 0) {
-      const enabledModel = prov.models.find((m) => m.enabled);
-      if (enabledModel) {
-        settings.modelName = enabledModel.id;
-        settings.deviceMappings[currentHost].modelId = enabledModel.id;
-      } else {
-        settings.modelName = prov.models[0].id;
-        settings.deviceMappings[currentHost].modelId = prov.models[0].id;
-      }
-    }
-  }
 }
 
 /**
@@ -181,7 +195,7 @@ export function migrateLegacySettingsToProviders(settings: EmilySettings): boole
       }
 
       if (prof.hostname) {
-        const h = prof.hostname.toLowerCase().trim();
+        const h = normalizeHostname(prof.hostname);
         if (!settings.deviceMappings[h]) {
           settings.deviceMappings[h] = {
             providerId: prof.id,
@@ -246,23 +260,25 @@ export function getActiveProfile(settings: EmilySettings): DeviceKeyProfile | nu
     const found = profiles.find((p) => p.id === activeId);
     if (found) return found;
   }
-  const currentHost = getDeviceHostname(settings).toLowerCase().trim();
+  const currentHost = normalizeHostname(getDeviceHostname(settings));
   if (currentHost && profiles.length > 0) {
-    const found = profiles.find((p) => (p.hostname || '').toLowerCase().trim() === currentHost);
+    const found = profiles.find((p) => normalizeHostname(p.hostname || '') === currentHost);
     if (found) return found;
   }
   return null;
 }
 
 /**
- * 현재 기기의 사용자 지정 식별자(호스트명)를 플러그인 설정(settings.currentDeviceHostname)에서 조회합니다.
- * - 시스템 고유 정보(os.hostname, process.env 등)를 조회하지 않고 사용자가 직접 입력한 기기 식별자를 사용합니다.
+ * 현재 기기의 식별자(호스트명)를 정규화하여 반환합니다.
+ * 1순위: 사용자가 수동으로 지정한 식별자 (settings.currentDeviceHostname)
+ * 2순위: 런타임 OS 호스트명 자동 감지 (os.hostname()) — data.json에 저장하지 않음
+ * - 호스트명은 로컬 설정 분기 키로만 사용되며 외부로 전송되지 않습니다. (isDesktopOnly: true)
  */
 export function getDeviceHostname(settings?: EmilySettings): string {
   if (settings && settings.currentDeviceHostname && settings.currentDeviceHostname.trim().length > 0) {
-    return settings.currentDeviceHostname.trim();
+    return normalizeHostname(settings.currentDeviceHostname);
   }
-  return '';
+  return getDetectedOsHostname();
 }
 
 
@@ -380,7 +396,7 @@ export function resolveEffectiveApiKey(
     return { key: globalKey, source: 'global' };
   }
 
-  const currentHost = (customHost || getDeviceHostname(settings) || 'default').toLowerCase().trim();
+  const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
   const mappings = settings.deviceMappings || {};
   const providers = settings.providers || [];
 
@@ -487,12 +503,15 @@ export interface CandidateKeyItem {
 
 /**
  * 401 오류 시 자동 시도(Auto-Probe)를 위한 후보 키 목록을 중복 없이 추출합니다.
+ * - 다른 PC의 기기 전용 키가 혼용되지 않도록 현재 기기에 바인딩된 프로바이더 키,
+ *   현재 호스트명과 일치하는 레거시 프로필 키, 그리고 전역 기본 키만 후보로 반환합니다.
  */
 export function getCandidateKeys(
   settings: EmilySettings
 ): CandidateKeyItem[] {
   const results: CandidateKeyItem[] = [];
   const seenKeys = new Set<string>();
+  const currentHost = normalizeHostname(getDeviceHostname(settings));
 
   const addKey = (k: string | null | undefined, label: string, source: 'profile' | 'global', profileId?: string) => {
     if (!k) return;
@@ -503,16 +522,19 @@ export function getCandidateKeys(
     }
   };
 
-  // 1. 신규 YOLO 프로바이더의 키들
-  for (const prov of settings.providers || []) {
-    if (prov.apiKey) {
-      addKey(prov.apiKey, `${prov.name} (Provider)`, 'profile', prov.id);
-    }
+  // 1. 현재 기기에 바인딩(또는 유효 선출)된 프로바이더의 키만 추가
+  const effectiveProvider = getEffectiveProviderForDevice(settings);
+  if (effectiveProvider && effectiveProvider.apiKey) {
+    addKey(effectiveProvider.apiKey, `${effectiveProvider.name} (Provider)`, 'profile', effectiveProvider.id);
   }
 
-  // 2. 등록된 모든 기기 프로필의 키 (하위 호환)
+  // 2. 현재 호스트명과 일치(또는 호스트명 미지정)하는 레거시 기기 프로필의 키만 추가
   const profiles = settings.deviceProfiles || [];
   for (const prof of profiles) {
+    const profHost = normalizeHostname(prof.hostname || '');
+    if (profHost && currentHost && profHost !== currentHost) {
+      continue;
+    }
     const k = prof.apiKey || prof.provider1Key;
     if (k) {
       addKey(k, `${prof.name}${prof.hostname ? ` (${prof.hostname})` : ''}`, 'profile', prof.id);
@@ -560,7 +582,7 @@ export function resolveEffectiveEndpoint(
     };
   }
 
-  const currentHost = (customHost || getDeviceHostname(settings) || 'default').toLowerCase().trim();
+  const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
   const mappings = settings.deviceMappings || {};
   const providers = settings.providers || [];
 

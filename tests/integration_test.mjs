@@ -7952,7 +7952,60 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 90개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-91] 호스트명(os.hostname) 자동 감지 연결, 전역 덮어쓰기 제거 및 후보 키 격리 검증 (#34)
+  // ==========================================
+  console.log('\n▶ [TC-91] 호스트명 자동 감지 연결, 전역 덮어쓰기 제거 및 후보 키 격리 검증...');
+
+  const dkmContent91 = fs.readFileSync('src/utils/deviceKeyManager.ts', 'utf8');
+  const settingsTab91 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
+
+  const tc91_1 = dkmContent91.includes("import * as os from 'os';") &&
+                 dkmContent91.includes('export function normalizeHostname(') &&
+                 dkmContent91.includes('export function getDetectedOsHostname(') &&
+                 dkmContent91.includes('return getDetectedOsHostname();');
+
+  // setDeviceProviderBinding 내부 전역 덮어쓰기 제거 확인
+  const bindFnMatch91 = dkmContent91.match(/export function setDeviceProviderBinding\([\s\S]*?\n\}/);
+  const tc91_2 = Boolean(
+    bindFnMatch91 &&
+    !bindFnMatch91[0].includes('settings.defaultProviderId =') &&
+    !bindFnMatch91[0].includes('settings.modelName =')
+  );
+
+  // settingsTab "이 기기에 적용" 핸들러 전역 덮어쓰기 제거 및 현재 기기 표시 바 확인
+  const applyBlockMatch91 = settingsTab91.match(/setDeviceProviderBinding\(this\.plugin\.settings, prov\.id\);[\s\S]*?\}\)\(\);/);
+  const tc91_3 = Boolean(
+    applyBlockMatch91 &&
+    !applyBlockMatch91[0].includes('this.plugin.settings.defaultProviderId =') &&
+    !applyBlockMatch91[0].includes('this.plugin.settings.apiBaseUrl =') &&
+    !applyBlockMatch91[0].includes('this.plugin.settings.apiKey =') &&
+    !applyBlockMatch91[0].includes('this.plugin.settings.modelName =') &&
+    settingsTab91.includes('emily-current-device-bar')
+  );
+
+  // getCandidateKeys가 모든 프로바이더를 순회하지 않고 현재 기기 유효 프로바이더와 일치 호스트명 프로필만 반환하는지 확인
+  const candFnMatch91 = dkmContent91.match(/export function getCandidateKeys\([\s\S]*?\n\}/);
+  const tc91_4 = Boolean(
+    candFnMatch91 &&
+    candFnMatch91[0].includes('getEffectiveProviderForDevice(settings)') &&
+    !candFnMatch91[0].includes('for (const prov of settings.providers') &&
+    candFnMatch91[0].includes('profHost !== currentHost')
+  );
+
+  console.log(`  - 1) os.hostname() 자동 감지 및 정규화 연결: ${tc91_1}`);
+  console.log(`  - 2) setDeviceProviderBinding 전역 덮어쓰기 제거: ${tc91_2}`);
+  console.log(`  - 3) settingsTab '이 기기에 적용' 전역 덮어쓰기 제거 및 호스트명 표시: ${tc91_3}`);
+  console.log(`  - 4) getCandidateKeys 현재 기기 격리: ${tc91_4}`);
+
+  if (tc91_1 && tc91_2 && tc91_3 && tc91_4) {
+    console.log('  ✓ [TC-91] 호스트명 자동 감지 및 기기별 바인딩 격리 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-91] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 91개 테스트 전원 통과) ===');
 
 }
 

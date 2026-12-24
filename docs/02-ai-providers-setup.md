@@ -61,8 +61,8 @@ flowchart TD
 ### 문제 배경: 클라우드 보관함 동기화 시 설정 충돌 방지
 OneDrive, Google Drive, iCloud, 또는 Obsidian Sync를 통해 여러 대의 컴퓨터(예: 집 데스크톱과 이동용 노트북)에서 동일한 옵시디언 볼트를 사용할 때, 기기마다 다른 FreeLLMAPI 엔드포인트(예: 사내 도커 vs 외부 클라우드)나 모델을 지정하더라도 충돌이 발생하지 않도록 보호합니다.
 
-### 해결책: Assistant Emily의 기기별 독립 격리 바인딩
-Assistant Emily는 각 하드웨어마다 고유한 기기 ID(`deviceId`)를 자동 발급하고, 볼트가 동기화되더라도 현재 기기에 매핑된 전용 프로필만 독립적으로 읽고 씁니다.
+### 해결책: Assistant Emily의 호스트명(`os.hostname()`) 자동 감지 기반 독립 바인딩
+Assistant Emily는 데스크톱 환경에서 `os.hostname()`을 **런타임에 자동 감지·정규화**하여 로컬 설정 분기 키로만 사용합니다(외부 서버·LLM 요청으로 전송하지 않으며 `data.json`에도 현재 호스트명을 자동 저장하지 않습니다). `📍 이 기기에 적용` 버튼은 `deviceMappings[현재 호스트명]`만 독립적으로 갱신하고 전역 `apiBaseUrl`·`apiKey`·`modelName`·`defaultProviderId`를 덮어쓰지 않으므로, OneDrive 등으로 볼트를 동기화해도 PC별 FreeLLMAPI 키가 섞이지 않습니다.
 
 ```mermaid
 flowchart TD

@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+---
+
+## [1.2.4] - 2026-12-24
+
+### Added
+* **Obsidian Community Plugin Approval**:
+  * Passed the Obsidian Community Plugin review and listed in the official community plugin directory.
+
+### Changed
+* **FreeLLMAPI Technical Guide Sync (`v0.16.78`) (#35)**:
+  * Updated `docs/freellmapi-technical-guide.md` to reflect upstream `tashfeenahmed/freellmapi` `v0.16.78` changes (new/expanded adapters including 60db, Munito, Meldport, VoidAI, ElectronHub, HF Spaces, and Cloudinary/Nyckel; cross-model cooldown and 410-retired model handling; keyword chain routing, egress/Fetch Relay, and `FREEAPI_BLOCK_PRIVATE_PROVIDER_URLS` proxy checks; plus Assistant Emily `os.hostname()` multi-PC isolation guidance).
+
+### Fixed
+* **Local ESLint Zero-Warning Cleanup (#39)**:
+  * Unified brand casing across provider/model UI strings and their source button labels: `[+ Add provider]` → `[+ Add Provider]` and `[+ Add chat model]` → `[+ Add Chat Model]` in the ko/en locales (`addProviderBtn`, `addChatModelBtn`) and the settings-tab empty-state guidance texts, plus `No stainless headers` → `No Stainless headers` and `모델 활성화 (enable this model)` → `모델 활성화 (enable this Model)`.
+  * Extracted the `http://localhost:11434/v1` URL placeholder and the `예: qwen2.5:32b, gemini-2.5-flash` model-ID placeholder into constants so the type-aware `obsidianmd/ui/sentence-case` rule (which restricts disabling) no longer flags lowercase-correct URL schemes and API model identifiers, keeping the user-visible text unchanged.
+  * Set `reportUnusedDisableDirectives: 'off'` in `eslint.config.mjs` so the review-environment-only disable directive (#38) does not surface as an unused-directive warning locally, achieving `0 errors / 0 warnings` on `npm run lint`.
+* **Review Follow-up: Eliminate Residual `no-unsafe-*` Warnings on `os.hostname()` (#38)**:
+  * Added a justified inline ESLint exception (`no-unsafe-assignment`, `no-unsafe-call`) around the single `osHostname()` call in `getDetectedOsHostname()`, eliminating the two remaining type-aware lint warnings raised by the community plugin review environment, where `@types/node` is not resolved and the `os` module falls back to an `error`/`any` type.
+  * Runtime safety is unchanged: the existing `try/catch` still guarantees an empty-string fallback when host detection fails.
+* **Automatic Hostname Detection & Isolated Device Provider Binding (#34)**:
+  * Connected `getDeviceHostname()` to runtime `os.hostname()` detection with consistent normalization (`normalizeHostname`, trimming `.local` and trailing dots) without writing the detected hostname into synced `data.json`.
+  * Removed global setting overwrites (`defaultProviderId`, `apiBaseUrl`, `apiKey`, `modelName`) from `setDeviceProviderBinding()` and the `이 기기에 적용` button handler in `settingsTab.ts` so OneDrive-synced vaults no longer mix up per-PC FreeLLMAPI keys.
+  * Scoped `getCandidateKeys()` for 401 auto-probe to the current device's effective provider and matching legacy profile hostnames only.
+  * Added a current device hostname/binding summary bar to the AI Provider dashboard and documented local-only hostname usage in `SECURITY.md` and `docs/02-ai-providers-setup.md`.
+
+### Removed
+* **Unused OG Image Tooling (#36)**:
+  * Removed `scripts/generate_og_image.py` and its outputs (`docs/og-image.png`, `docs/og-image.jpg`). The social preview image was unreferenced anywhere in the repository, and the generator hardcoded an outdated version badge (`v1.1.2`) and Windows-only font paths.
+
+---
+
 ## [1.2.3] - 2026-12-06
 
 ### Security & Release

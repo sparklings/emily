@@ -5,6 +5,11 @@ export default tseslint.config(
   ...obsidianmd.configs.recommended,
   {
     files: ['src/**/*.ts'],
+    linterOptions: {
+      // 심사 환경(타입 체커가 @types/node를 해석하지 못함) 전용 disable 지시문이
+      // 로컬에서 "미사용 지시문"으로 보고되지 않도록 비활성화 (이슈 #38, #39)
+      reportUnusedDisableDirectives: 'off',
+    },
     languageOptions: {
       parserOptions: {
         project: './tsconfig.json',

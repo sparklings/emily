@@ -599,11 +599,21 @@ export class EmilySettingTab extends PluginSettingTab {
 
     const providers = getRegisteredProviders(this.plugin.settings);
     const activeProv = getEffectiveProviderForDevice(this.plugin.settings);
+    const currentHost = getDeviceHostname(this.plugin.settings) || 'default';
+    const isDirectlyBound = Boolean(this.plugin.settings.deviceMappings?.[currentHost]?.providerId);
+
+    const deviceInfoBar = dashboard.createDiv({ cls: 'emily-current-device-bar text-xs text-muted' });
+    deviceInfoBar.setText(
+      `현재 기기 호스트명: ${currentHost} · ` +
+      (activeProv
+        ? `적용 프로바이더: ${activeProv.name}${isDirectlyBound ? ' (이 기기 바인딩됨)' : ' (기본값 폴백)'}`
+        : '적용된 프로바이더 없음')
+    );
 
     const providersListEl = dashboard.createDiv({ cls: 'emily-providers-list' });
     if (providers.length === 0) {
       const emptyBox = providersListEl.createDiv({ cls: 'emily-empty-profiles-box text-muted text-xs' });
-      emptyBox.setText('등록된 프로바이더가 없습니다. 상단의 [+ Add provider] 버튼으로 프로바이더를 등록하세요.');
+      emptyBox.setText('등록된 프로바이더가 없습니다. 상단의 [+ Add Provider] 버튼으로 프로바이더를 등록하세요.');
     } else {
       for (const prov of providers) {
         this.renderProviderAccordionCard(providersListEl, prov, activeProv?.id || '', t);
@@ -685,13 +695,9 @@ export class EmilySettingTab extends PluginSettingTab {
       applyBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         void (async () => {
+          // OneDrive 등 동기화 충돌 방지를 위해 deviceMappings[현재 호스트명]만 독립 갱신
+          // (전역 defaultProviderId, apiBaseUrl, apiKey, modelName은 덮어쓰지 않음)
           setDeviceProviderBinding(this.plugin.settings, prov.id);
-          this.plugin.settings.defaultProviderId = prov.id;
-          this.plugin.settings.apiBaseUrl = prov.baseUrl;
-          this.plugin.settings.apiKey = prov.apiKey || '';
-          if (prov.models && prov.models[0]) {
-            this.plugin.settings.modelName = prov.models[0].id;
-          }
           await this.plugin.saveSettings();
           this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
           new Notice(t.settings.appliedToCurrentMachineNotice.replace('{name}', prov.name));
@@ -841,7 +847,7 @@ export class EmilySettingTab extends PluginSettingTab {
       if (models.length === 0) {
         const emptyTr = tbody.createEl('tr');
         const emptyTd = emptyTr.createEl('td', { attr: { colspan: '4' }, cls: 'text-muted text-xs' });
-        emptyTd.setText('등록된 모델이 없습니다. [+ Add chat model] 버튼으로 모델을 등록하세요.');
+        emptyTd.setText('등록된 모델이 없습니다. [+ Add Chat Model] 버튼으로 모델을 등록하세요.');
       } else {
         for (const m of models) {
           const tr = tbody.createEl('tr');
