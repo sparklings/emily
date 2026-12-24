@@ -68,8 +68,10 @@ export function detectDocumentLanguage(text: string, displayLang?: string): { co
 
 /**
  * 다양한 표기의 언어 명칭(한국어, Korean, ko 등)을 표준 2자리 소문자 언어 코드로 정규화합니다.
+ * zh-cn/zh-tw 등 로케일 변형은 zh로 통합 정규화하며, 지원 목록에 없는 코드(예: pt)는
+ * 빈 문자열을 반환하여 isSameLanguage의 오탐 동일 판정을 방지합니다(화이트리스트 정규화).
  * @param lang 언어 명칭 또는 코드 문자열
- * @returns 정규화된 언어 코드 (ko, en, ja, zh, de, fr, es, ru)
+ * @returns 정규화된 언어 코드 (ko, en, ja, zh, de, fr, es, ru) 또는 미지원 시 ''
  */
 export function normalizeLanguageCode(lang: string): string {
   if (!lang) return '';
@@ -77,12 +79,13 @@ export function normalizeLanguageCode(lang: string): string {
   if (l.includes('한국') || l === 'ko' || l.includes('korean')) return 'ko';
   if (l.includes('영') || l === 'en' || l.includes('english')) return 'en';
   if (l.includes('일본') || l === 'ja' || l.includes('japanese')) return 'ja';
-  if (l.includes('중국') || l === 'zh' || l.includes('chinese')) return 'zh';
+  if (l.includes('중국') || l.includes('chinese') || l === 'zh' || l.startsWith('zh-') || l.startsWith('zh_')) return 'zh';
   if (l.includes('독일') || l === 'de' || l.includes('german')) return 'de';
   if (l.includes('프랑스') || l === 'fr' || l.includes('french')) return 'fr';
   if (l.includes('스페인') || l === 'es' || l.includes('spanish')) return 'es';
   if (l.includes('러시아') || l === 'ru' || l.includes('russian')) return 'ru';
-  return l;
+  // 지원 언어 목록에 없는 코드는 정규화하지 않고 빈 문자열 반환 (미지원 코드 동일 언어 오탐 방지)
+  return '';
 }
 
 /**

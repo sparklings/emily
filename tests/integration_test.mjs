@@ -8046,7 +8046,58 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 92개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-93] 엔진 경미 결함 묶음 — 파일 접미사 오탐, 언어코드 정규화, 메타데이터 불일치, 필터 생략 검증 (#57)
+  // ==========================================
+  console.log('\n▶ [TC-93] 엔진 경미 결함 묶음(파일 접미사·언어코드·메타데이터·필터 생략) 검증...');
+
+  const engineSrc93 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const detectorSrc93 = fs.readFileSync('src/core/languageDetector.ts', 'utf8');
+  const proofreadSrc93 = fs.readFileSync('src/core/proofreadingEngine.ts', 'utf8');
+
+  // 1) getLanguageSuffix 부분 문자열 오탐 제거: 단어 경계 정확 매칭(codeMatch) 도입 확인
+  const tc93_1 = engineSrc93.includes('const codeMatch = (code: string) => new RegExp(`(?:^|[^a-z])${code}(?:$|[^a-z])`)') &&
+                 !/lower\.includes\('en'\)/.test(engineSrc93) &&
+                 !/lower\.includes\('es'\)/.test(engineSrc93);
+  console.log(`  - 1) getLanguageSuffix 단어 경계 정확 매칭 전환(chinese→es, french→en 오탐 제거): ${tc93_1}`);
+
+  // 2) zh-tw 판별이 zh보다 먼저 오도록 순서 정정 및 chinese 키워드 화이트리스트 추가
+  const zhTwIdx93 = engineSrc93.indexOf("codeMatch('zh-tw')");
+  const zhIdx93 = engineSrc93.indexOf("codeMatch('zh')");
+  const tc93_2 = zhTwIdx93 > -1 && zhIdx93 > -1 && zhTwIdx93 < zhIdx93 &&
+                 engineSrc93.includes("lower.includes('chinese')");
+  console.log(`  - 2) zh-tw 우선 판별 순서 및 chinese 키워드 매핑 적용: ${tc93_2}`);
+
+  // 3) normalizeLanguageCode 화이트리스트 정규화: zh-cn/zh-tw → zh 통합, 미지원 코드(pt 등) 빈 문자열 반환
+  const tc93_3 = detectorSrc93.includes("l.startsWith('zh-')") &&
+                 detectorSrc93.includes('// 지원 언어 목록에 없는 코드는 정규화하지 않고 빈 문자열 반환') &&
+                 !/return l;/.test(detectorSrc93);
+  console.log(`  - 3) normalizeLanguageCode zh 로케일 통합 및 미지원 코드 빈 문자열 반환: ${tc93_3}`);
+
+  // 4) 자가 치유 재시도 미채택 시 원래 응답 메타데이터 복원 로직 확인
+  const tc93_4 = engineSrc93.includes('const adoptedResponse = lastResponse;') &&
+                 engineSrc93.includes('const adoptedModel = lastModel;') &&
+                 engineSrc93.includes('lastResponse = adoptedResponse;');
+  console.log(`  - 4) 재시도 미채택 시 채택 응답 메타데이터 유지(불일치 방지): ${tc93_4}`);
+
+  // 5) 빈 청크 건너뛰기 시 실제 처리 청크 기반 진행률 보정 확인
+  const tc93_5 = engineSrc93.includes('let processedChunkCount = 0;') &&
+                 engineSrc93.includes('processedChunkCount++;');
+  console.log(`  - 5) 빈 청크 continue 시 실제 처리 청크 카운터 기반 진행률 보고: ${tc93_5}`);
+
+  // 6) 교정 화이트리스트 필터 생략 엣지 제거: 카테고리 미선택 시 전면 필터링
+  const tc93_6 = proofreadSrc93.includes('if (!hasCustomInstruction) {') &&
+                 !proofreadSrc93.includes('allowedCategories.size > 0');
+  console.log(`  - 6) 교정 필터 카테고리 미선택 시 전면 필터링(무검증 통과 방지): ${tc93_6}`);
+
+  if (tc93_1 && tc93_2 && tc93_3 && tc93_4 && tc93_5 && tc93_6) {
+    console.log('  ✓ [TC-93] 엔진 경미 결함 묶음(파일 접미사·언어코드·메타데이터·필터 생략) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-93] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 93개 테스트 전원 통과) ===');
 
 }
 

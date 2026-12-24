@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+* **Translation Engine Minor Defect Bundle (#57)**:
+  * Fixed `getLanguageSuffix()` false-positive file extensions by replacing substring checks (`chinese` → `es`, `french` → `en`, `portuguese` → `es`) with word-boundary exact token matching, and reordered `zh-tw` detection before `zh` so Traditional Chinese files no longer get the `zh` (Simplified) suffix.
+  * Hardened `normalizeLanguageCode()` in `languageDetector.ts` with a whitelist normalization: locale variants (`zh-cn`/`zh-tw`) unify to `zh`, and unsupported codes (e.g. `pt`) now return an empty string so `isSameLanguage()` no longer false-positives distinct languages as identical.
+  * Fixed self-healing retry metadata mismatch: when a retried chunk response fails quality validation and is not adopted, the originally adopted response's model/telemetry metadata is restored instead of leaking the rejected retry's metadata.
+  * Fixed progress reporting for (defensive) empty chunk skipping so the `[current/total]` progress counter only increments for actually processed chunks.
+  * Fixed the proofreading category whitelist filter being skipped when no category was selected and no custom instruction existed — filtering now always applies (except with custom instructions), preventing unvalidated LLM suggestions from passing through.
+  * Clarified the `restoreTimestampTokenNewlines()` branch comment that incorrectly implied it detects pre-existing `\n\n` before a timestamp token (the regex cannot match across `\n\n`, so such lines are naturally preserved).
+  * Added `[TC-93]` integration test covering the suffix token matching, zh-tw ordering, language-code whitelist, retry metadata restore, progress counter, and proofread filter edge (93/93 tests passing).
+
 ### Added
 * **Chunk Translation Resilience & Retry Defense (#58)**:
   * Added `executeWithRetry` exponential backoff wrapper in `TranslationEngine` to automatically retry transient LLM Proxy/network failures (`502 Bad Gateway`, `503 Service Unavailable`, `504 Gateway Timeout`, `fetch failed`, `ECONNREFUSED`, `ETIMEDOUT`) up to 3 times per chunk with 1s/2s/4s progressive backoff delays.

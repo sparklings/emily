@@ -135,6 +135,7 @@ export class TranslationEngine {
     let totalTokens = 0;
     let lastModel = 'auto';
     let lastResponse: LLMResponse | null = null;
+    let processedChunkCount = 0;
 
     for (let i = 0; i < totalChunks; i++) {
       if (signal?.aborted) {
@@ -143,11 +144,19 @@ export class TranslationEngine {
         throw abortError;
       }
 
+      // 빈 청크 건너뛰기 (진행률 보정을 위해 실제 처리된 청크 카운터 사용)
+      const actualChunkIndex = processedChunkCount;
       const chunk = chunks[i];
-      if (!chunk || !chunk.trim()) continue;
+      if (!chunk || !chunk.trim()) {
+        // 빈 청크는 건너뛰되 진행률 콜백은 아직 호출하지 않음
+        continue;
+      }
+
+      processedChunkCount++;
 
       if (onProgress) {
-        onProgress(i + 1, totalChunks);
+        // 실제 처리된 청크 수에 기반한 정확한 진행률 보고
+        onProgress(actualChunkIndex + 1, totalChunks);
       }
 
       // 마크다운 고유 문법 및 보호 요소 마스킹 (위키링크, 태그, 콜아웃, 수식, 코드블록 등)
@@ -253,6 +262,10 @@ export class TranslationEngine {
           signal
         );
 
+        // 재시도 미채택 시 복원할 원래 응답 메타데이터 보존 (채택 응답과 최종 메타데이터 불일치 방지)
+        const adoptedResponse = lastResponse;
+        const adoptedModel = lastModel;
+
         lastResponse = retryResponse;
         lastModel = retryResponse.model || lastModel;
         totalTimeMs += retryResponse.totalTimeMs || 0;
@@ -282,6 +295,10 @@ export class TranslationEngine {
         if (retryCheck.isValid) {
           restoredChunk = retryRestored;
           isValidTranslation = true;
+        } else {
+          // 재시도 결과가 검증을 통과하지 못하면 원래 채택 응답의 메타데이터를 유지
+          lastResponse = adoptedResponse;
+          lastModel = adoptedModel;
         }
       }
 
@@ -385,7 +402,11 @@ export class TranslationEngine {
       if (isBullet) {
         return `${prevChar}\n${token}`;
       }
-      // 이미 \n\n이 앞에 있는지 확인 (매칭 시작 앞 문자가 \n인 경우는 이미 \n\n)
+      // 참고: 정규식이 \n\n을 가로질러 매칭할 수 없으므로([ \t]*는 개행을 소비하지 않음),
+      // 토큰 앞에 \n\n이 이미 있는 경우는 아예 매칭되지 않아 자연 보존됩니다.
+      // 이 분기는 매칭 시작 직전 문자가 \n이고 매칭 내부에 개행이 있는 구조
+      // (예: 본문 행 바로 다음 줄의 타임스탬프 "본문\n토큰")에서 기존 단일 줄바꿈을
+      // \n\n으로 확장하지 않고 그대로 보존하기 위한 분기입니다.
       if (offset > 0 && text[offset - 1] === '\n' && full.includes('\n')) {
         return full;
       }
@@ -613,15 +634,17 @@ export class TranslationEngine {
 
   private getLanguageSuffix(targetLang: string): string {
     const lower = (targetLang || '').toLowerCase();
-    if (lower.includes('영어') || lower.includes('english') || lower.includes('en')) return 'en';
-    if (lower.includes('한국어') || lower.includes('korean') || lower.includes('ko')) return 'ko';
-    if (lower.includes('일본어') || lower.includes('japanese') || lower.includes('ja')) return 'ja';
-    if (lower.includes('간체') || lower.includes('zh-cn') || lower.includes('zh')) return 'zh';
-    if (lower.includes('번체') || lower.includes('zh-tw')) return 'zh-tw';
-    if (lower.includes('독일어') || lower.includes('german') || lower.includes('de')) return 'de';
-    if (lower.includes('프랑스어') || lower.includes('french') || lower.includes('fr')) return 'fr';
-    if (lower.includes('스페인어') || lower.includes('spanish') || lower.includes('es')) return 'es';
-    if (lower.includes('러시아어') || lower.includes('russian') || lower.includes('ru')) return 'ru';
+    // 언어 코드는 단어 경계 정확 매칭으로 판별 (부분 문자열 오탐 방지: chinese→es, french→en, portuguese→es 등)
+    const codeMatch = (code: string) => new RegExp(`(?:^|[^a-z])${code}(?:$|[^a-z])`).test(lower);
+    if (lower.includes('영어') || lower.includes('english') || codeMatch('en')) return 'en';
+    if (lower.includes('한국어') || lower.includes('korean') || codeMatch('ko')) return 'ko';
+    if (lower.includes('일본어') || lower.includes('japanese') || codeMatch('ja')) return 'ja';
+    if (lower.includes('번체') || codeMatch('zh-tw')) return 'zh-tw';
+    if (lower.includes('간체') || lower.includes('chinese') || codeMatch('zh-cn') || codeMatch('zh')) return 'zh';
+    if (lower.includes('독일어') || lower.includes('german') || codeMatch('de')) return 'de';
+    if (lower.includes('프랑스어') || lower.includes('french') || codeMatch('fr')) return 'fr';
+    if (lower.includes('스페인어') || lower.includes('spanish') || codeMatch('es')) return 'es';
+    if (lower.includes('러시아어') || lower.includes('russian') || codeMatch('ru')) return 'ru';
     return 'trans';
   }
 

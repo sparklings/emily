@@ -122,7 +122,9 @@ export class ProofreadingEngine {
     let items = this.parseResponseItems(response.content);
 
     // Whitelist filtering: discard hallucinated/unrequested category items unless editor gave custom instructions
-    if (!hasCustomInstruction && allowedCategories.size > 0) {
+    // 카테고리 미선택(allowedCategories 비어있음) + 사용자 지시 없음 상태에서도 필터를 생략하지 않고
+    // 전면 필터링하여 LLM이 반환한 모든 항목이 무검증 통과되는 것을 방지합니다.
+    if (!hasCustomInstruction) {
       items = items.filter(item => allowedCategories.has(item.category));
     }
 
