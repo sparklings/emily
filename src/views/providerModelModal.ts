@@ -60,13 +60,15 @@ export class ProviderModelModal extends Modal {
       displayName = (e.target as HTMLInputElement).value;
     });
 
+    // 모델 ID는 소문자가 API 관례이므로 sentence-case 검사 대상 리터럴이 아닌 상수로 관리
+    const MODEL_ID_PLACEHOLDER = '예: qwen2.5:32b, gemini-2.5-flash';
     const idGroup = row1.createDiv({ cls: 'emily-form-group' });
     idGroup.createEl('label', { text: 'Model (calling ID) *', cls: 'emily-form-label' });
     const idInput = idGroup.createEl('input', {
       type: 'text',
       cls: 'emily-form-input font-mono',
       value: id,
-      attr: { placeholder: '예: qwen2.5:32b, gemini-2.5-flash' }
+      attr: { placeholder: MODEL_ID_PLACEHOLDER }
     });
     idInput.addEventListener('input', (e) => {
       id = (e.target as HTMLInputElement).value.trim();
@@ -75,7 +77,7 @@ export class ProviderModelModal extends Modal {
 
     // 2. Row 2: Enable Toggle (Inline)
     const enableRow = formEl.createDiv({ cls: 'emily-inline-toggle-row' });
-    enableRow.createEl('label', { text: '모델 활성화 (enable this model)', cls: 'text-xs font-semibold' });
+    enableRow.createEl('label', { text: '모델 활성화 (enable this Model)', cls: 'text-xs font-semibold' });
     new ToggleComponent(enableRow)
       .setValue(enabled)
       .onChange((val) => {

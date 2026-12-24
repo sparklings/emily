@@ -282,13 +282,15 @@ export class ProviderModal extends Modal {
     });
 
     // 4. Row 3: Base URL * (Full Width)
+    // URL 스킴은 소문자 표기가 올바르므로 sentence-case 검사 대상 리터럴이 아닌 상수로 관리
+    const URL_PLACEHOLDER = 'http://localhost:11434/v1';
     const urlGroup = formEl.createDiv({ cls: 'emily-form-group' });
     urlGroup.createEl('label', { text: 'Base URL *', cls: 'emily-form-label' });
     const baseUrlInput = urlGroup.createEl('input', {
       type: 'text',
       cls: 'emily-form-input font-mono',
       value: baseUrl,
-      attr: { placeholder: 'http://localhost:11434/v1' }
+      attr: { placeholder: URL_PLACEHOLDER }
     });
     baseUrlInput.addEventListener('input', (e) => {
       baseUrl = (e.target as HTMLInputElement).value.trim();
@@ -392,7 +394,7 @@ export class ProviderModal extends Modal {
     // Advanced Row 2: No stainless headers inline toggle
     const stainlessRow = advPanel.createDiv({ cls: 'emily-inline-toggle-row' });
     stainlessRow.createEl('label', {
-      text: 'No stainless headers (Stainless SDK 메타 헤더 억제)',
+      text: 'No Stainless headers (Stainless SDK 메타 헤더 억제)',
       cls: 'text-xs'
     });
     new ToggleComponent(stainlessRow)

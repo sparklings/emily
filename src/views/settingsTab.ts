@@ -613,7 +613,7 @@ export class EmilySettingTab extends PluginSettingTab {
     const providersListEl = dashboard.createDiv({ cls: 'emily-providers-list' });
     if (providers.length === 0) {
       const emptyBox = providersListEl.createDiv({ cls: 'emily-empty-profiles-box text-muted text-xs' });
-      emptyBox.setText('등록된 프로바이더가 없습니다. 상단의 [+ Add provider] 버튼으로 프로바이더를 등록하세요.');
+      emptyBox.setText('등록된 프로바이더가 없습니다. 상단의 [+ Add Provider] 버튼으로 프로바이더를 등록하세요.');
     } else {
       for (const prov of providers) {
         this.renderProviderAccordionCard(providersListEl, prov, activeProv?.id || '', t);
@@ -847,7 +847,7 @@ export class EmilySettingTab extends PluginSettingTab {
       if (models.length === 0) {
         const emptyTr = tbody.createEl('tr');
         const emptyTd = emptyTr.createEl('td', { attr: { colspan: '4' }, cls: 'text-muted text-xs' });
-        emptyTd.setText('등록된 모델이 없습니다. [+ Add chat model] 버튼으로 모델을 등록하세요.');
+        emptyTd.setText('등록된 모델이 없습니다. [+ Add Chat Model] 버튼으로 모델을 등록하세요.');
       } else {
         for (const m of models) {
           const tr = tbody.createEl('tr');
