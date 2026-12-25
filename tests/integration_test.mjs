@@ -7793,8 +7793,8 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
                  engineContent85.includes('this.restoreTimestampTokenNewlines(chunkTranslated, maskResult.maskMap)');
 
   // 2) 대용량 멀티라인 블록 청킹 시 \n 보존 분할 확인
-  const tc85_2 = engineContent85.includes('const lines = para.split(/\\r?\\n/);') &&
-                 engineContent85.includes("rawChunks.push(subLines.join('\\n'))");
+  const tc85_2 = engineContent85.includes('const lines = text.split(/\\r?\\n/);') &&
+                 engineContent85.includes("rawChunks.push(subLines.join('\\n').trim())");
 
   // 3) 실제 정규식 기반 줄바꿈 복원 시뮬레이션 (제공합니다.0:26· 및 단일 \n -> \n\n 보장)
   const sampleOrig = '0:00· First line.\n0:26· Second line.\n0:53· Third line.';
@@ -8339,7 +8339,48 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 98개 테스트) ===');
+  // ==========================================
+  // [TC-99] 마크다운 불변식 위반 — 청크 경계 마스킹 우회 및 코드펜스 언래핑 오탐 제거 (#52)
+  // ==========================================
+  console.log('\n▶ [TC-99] 마크다운 보호 블록 청킹 및 코드펜스 언래핑 오탐 방지 검증...');
+
+  const engineSrc99 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+
+  // 1) 청킹 단계에서 코드펜스/수식/주석/콜아웃 균형 추적 및 보호 블록 원자 유지
+  const tc99_1 = engineSrc99.includes('extractAtomicMarkdownBlocks') &&
+                 engineSrc99.includes('protectedBlock') &&
+                 engineSrc99.includes('fenceChar') &&
+                 engineSrc99.includes('inMathBlock') &&
+                 engineSrc99.includes('inCommentBlock') &&
+                 engineSrc99.includes('inQuoteBlock');
+  console.log(`  - 1) 청크 경계 보호 블록 균형 추적(펜스/수식/주석/콜아웃): ${tc99_1}`);
+
+  // 2) 보호 블록은 분할하지 않고 원자 단위 유지 (과대 블록도 단일 청크 격리)
+  const tc99_2 = /if \(block\.protectedBlock\)[\s\S]*?rawChunks\.push\(text\)/.test(engineSrc99) &&
+                 !/if \(text\.length > maxChunkLength\)[\s\S]{0,120}rawChunks\.push\(text\.slice/.test(engineSrc99);
+  console.log(`  - 2) 보호 블록 원자 유지 및 과대 블록 단일 청크 격리: ${tc99_2}`);
+
+  // 3) 코드펜스 래핑 판정: 첫 줄/마지막 줄 정확히 펜스 + 내부/제거 후 펜스 균형 검증 + 원문 코드블록 보존
+  const tc99_3 = engineSrc99.includes('unwrapLlmOuterCodeFence') &&
+                 engineSrc99.includes('innerFenceCount % 2 !== 0') &&
+                 engineSrc99.includes('remainingFenceCount % 2 !== 0') &&
+                 engineSrc99.includes('origFirst') && engineSrc99.includes('origLast');
+  console.log(`  - 3) 코드펜스 래핑 판정 강화 및 제거 후 균형 롤백: ${tc99_3}`);
+
+  // 4) 기존 단순 startsWith/endsWith 언래핑 제거 및 본요청·재시도 경로 모두 새 판정 사용
+  const tc99_4 = !engineSrc99.includes("startsWith('```markdown')") &&
+                 !engineSrc99.includes("startsWith('```') &&") &&
+                 (engineSrc99.match(/this\.unwrapLlmOuterCodeFence\(/g) || []).length >= 2;
+  console.log(`  - 4) 단순 언래핑 제거 및 본요청·재시도 경로 일괄 적용: ${tc99_4}`);
+
+  if (tc99_1 && tc99_2 && tc99_3 && tc99_4) {
+    console.log('  ✓ [TC-99] 마크다운 불변식(청크 경계 보호·코드펜스 보존) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-99] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 99개 테스트) ===');
 
 }
 

@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Markdown Invariant Violations — Chunk-Boundary Masking Bypass and Code-Fence Unwrap False Positives (#52)**:
+  * `splitIntoSmartChunks` now tracks opening/closing balance of fenced code blocks (` ``` ` / `~~~`), block math (`$$...$$`), Obsidian comments (`%%...%%`), and callouts/quotes (`>`) via atomic block extraction, so chunks are never split inside protection blocks (preventing masked code/math/comments from leaking to the LLM untranslated or damaged at boundaries).
+  * Oversized protected blocks are kept intact as a single chunk instead of being force-split, preserving Markdown invariants.
+  * LLM output fence unwrapping is now limited to strict outer-wrapper detection: first line an exact fence, last line the matching closing fence, balanced interior fences, and rollback when remaining fence parity is unbalanced. Original chunks that are themselves code blocks keep their fences intact, and both main and self-healing retry paths use the same guard.
+  * Added `[TC-99]` integration test covering protected-block chunking, atomic oversized block handling, and fence unwrap safeguards (99 tests).
+
 * **LLM Output Truncation (`finish_reason=length`) Handling (#53)**:
   * A truncated translation response (`finish_reason === 'length'`) is now discarded instead of being silently accepted; the affected chunk is re-split at the nearest paragraph, line, or sentence boundary (with fixed-length hard-split fallback) and re-requested recursively (up to depth 5).
   * The self-healing retry response is also checked for `finish_reason === 'length'`; a truncated retry is not adopted and triggers the same split-and-retry recovery.

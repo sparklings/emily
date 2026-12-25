@@ -441,14 +441,11 @@ export class TranslationEngine {
       console.warn('[Assistant Emily] Truncated chunk cannot be split further; keeping processed output.');
     }
 
-    let chunkTranslated = MarkdownFormatter.stripThinkingProcess(response.content.trim());
-
-    // 마크다운 코드블록 래핑 언래핑
-    if (chunkTranslated.startsWith('```markdown') && chunkTranslated.endsWith('```')) {
-      chunkTranslated = chunkTranslated.replace(/^```markdown\n/, '').replace(/\n```$/, '');
-    } else if (chunkTranslated.startsWith('```') && chunkTranslated.endsWith('```')) {
-      chunkTranslated = chunkTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
-    }
+    // 마크다운 코드블록 래핑 언래핑 (LLM 래핑일 때만 제거, 원문 코드블록은 보존)
+    let chunkTranslated = this.unwrapLlmOuterCodeFence(
+      MarkdownFormatter.stripThinkingProcess(response.content.trim()),
+      chunk
+    );
 
     // 코드블록 내부 잔여 thinking 태그/블록 2차 정제
     chunkTranslated = MarkdownFormatter.stripThinkingProcess(chunkTranslated);
@@ -516,12 +513,10 @@ export class TranslationEngine {
         return { restoredChunk };
       }
 
-      let retryTranslated = MarkdownFormatter.stripThinkingProcess(retryResponse.content.trim());
-      if (retryTranslated.startsWith('```markdown') && retryTranslated.endsWith('```')) {
-        retryTranslated = retryTranslated.replace(/^```markdown\n/, '').replace(/\n```$/, '');
-      } else if (retryTranslated.startsWith('```') && retryTranslated.endsWith('```')) {
-        retryTranslated = retryTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
-      }
+      let retryTranslated = this.unwrapLlmOuterCodeFence(
+        MarkdownFormatter.stripThinkingProcess(retryResponse.content.trim()),
+        chunk
+      );
       retryTranslated = MarkdownFormatter.stripThinkingProcess(retryTranslated);
       if (!options.removeTimestamps) {
         retryTranslated = this.restoreTimestampTokenNewlines(retryTranslated, maskResult.maskMap);
@@ -621,7 +616,10 @@ export class TranslationEngine {
 
   /**
    * 대용량 마크다운 문서를 헤딩(##, ###), 문단 단위 및 문장 단위로 스마트 청킹합니다.
-   * - 어떤 경우에도 1개 청크가 maxChunkLength(기본 2,500자)를 초과하지 않도록 문장 단위 강제 분할 가드를 제공합니다.
+   * - 코드펜스(``` / ~~~), 블록 수식($$...$$), 주석(%%...%%), 콜아웃/인용(>) 쌍의 열림-닫힘 균형을 추적하여
+   *   블록 내부에서는 절대 분할하지 않습니다. (청크 경계 마스킹 우회 방지)
+   * - 보호 블록이 maxChunkLength보다 크면 분할하지 않고 단일 청크로 격리합니다.
+   * - 일반 텍스트는 maxChunkLength(기본 2,500자)를 초과하지 않도록 줄/문장/고정 길이 하드 분할을 수행합니다.
    */
   splitIntoSmartChunks(markdown: string, maxChunkLength: number = 2500): string[] {
     if (!markdown || markdown.length <= maxChunkLength) {
@@ -629,96 +627,55 @@ export class TranslationEngine {
     }
 
     const { frontmatter, body } = MarkdownFormatter.extractFrontmatter(markdown);
-    const paragraphs = body.split(/\n{2,}/);
+    const blocks = this.extractAtomicMarkdownBlocks(body);
     const rawChunks: string[] = [];
-    let currentChunkParagraphs: string[] = [];
+    let currentChunkParts: string[] = [];
     let currentLength = 0;
 
-    for (const rawPara of paragraphs) {
-      const para = rawPara.trim();
-      if (!para) continue;
-
-      // 만약 단일 문단 자체가 maxChunkLength를 초과하는 경우: 줄바꿈(\n) 우선 분할 후 필요 시 문장 단위 분할
-      if (para.length > maxChunkLength) {
-        if (currentChunkParagraphs.length > 0) {
-          rawChunks.push(currentChunkParagraphs.join('\n\n'));
-          currentChunkParagraphs = [];
-          currentLength = 0;
-        }
-
-        const lines = para.split(/\r?\n/);
-        if (lines.length > 1) {
-          let subLines: string[] = [];
-          let subLength = 0;
-
-          for (const line of lines) {
-            if (subLength + line.length > maxChunkLength && subLines.length > 0) {
-              rawChunks.push(subLines.join('\n'));
-              subLines = [];
-              subLength = 0;
-            }
-            subLines.push(line);
-            subLength += line.length + 1;
-          }
-
-          if (subLines.length > 0) {
-            rawChunks.push(subLines.join('\n'));
-          }
-          continue;
-        }
-
-        const sentences = para.split(/(?<=[.?!])\s+/);
-        let subSentences: string[] = [];
-        let subLength = 0;
-
-        for (const sent of sentences) {
-          if (subLength + sent.length > maxChunkLength && subSentences.length > 0) {
-            rawChunks.push(subSentences.join(' '));
-            subSentences = [];
-            subLength = 0;
-          }
-          subSentences.push(sent);
-          subLength += sent.length + 1;
-        }
-
-        if (subSentences.length > 0) {
-          rawChunks.push(subSentences.join(' '));
-        }
-        continue;
-      }
-
-      // 청크 임계 크기 초과 시 분할
-      if (currentLength + para.length > maxChunkLength && currentChunkParagraphs.length > 0) {
-        rawChunks.push(currentChunkParagraphs.join('\n\n'));
-        currentChunkParagraphs = [];
+    const flushCurrent = () => {
+      if (currentChunkParts.length > 0) {
+        rawChunks.push(currentChunkParts.join('\n\n'));
+        currentChunkParts = [];
         currentLength = 0;
       }
+    };
 
-      currentChunkParagraphs.push(para);
-      currentLength += para.length + 2;
-    }
+    for (const block of blocks) {
+      const text = block.text.trim();
+      if (!text) continue;
 
-    if (currentChunkParagraphs.length > 0) {
-      rawChunks.push(currentChunkParagraphs.join('\n\n'));
-    }
-
-    // 공백/개행만 있는 빈 청크 원천 배제 + 고정 길이 하드 분할 최종 안전 가드
-    // (문장/줄바꿈 경계가 없는 단일 장문에서도 maxChunkLength 초과 청크가 생성되지 않도록 보장)
-    const validChunks: string[] = [];
-    for (const rawChunk of rawChunks) {
-      const trimmedChunk = rawChunk.trim();
-      if (!trimmedChunk) continue;
-      if (trimmedChunk.length <= maxChunkLength) {
-        validChunks.push(trimmedChunk);
+      if (block.protectedBlock) {
+        // 보호 블록(코드펜스/수식/주석/콜아웃)은 내부를 절대 분할하지 않음
+        if (text.length > maxChunkLength) {
+          flushCurrent();
+          rawChunks.push(text);
+        } else if (currentLength + text.length + 2 > maxChunkLength && currentChunkParts.length > 0) {
+          flushCurrent();
+          currentChunkParts.push(text);
+          currentLength = text.length + 2;
+        } else {
+          currentChunkParts.push(text);
+          currentLength += text.length + 2;
+        }
         continue;
       }
-      for (let offset = 0; offset < trimmedChunk.length; offset += maxChunkLength) {
-        const piece = trimmedChunk.slice(offset, offset + maxChunkLength).trim();
-        if (piece.length > 0) {
-          validChunks.push(piece);
-        }
+
+      if (text.length > maxChunkLength) {
+        flushCurrent();
+        this.pushSplitNormalBlock(text, maxChunkLength, rawChunks);
+        continue;
       }
+
+      if (currentLength + text.length > maxChunkLength && currentChunkParts.length > 0) {
+        flushCurrent();
+      }
+      currentChunkParts.push(text);
+      currentLength += text.length + 2;
     }
+    flushCurrent();
+
+    // 공백/개행만 있는 빈 청크 원천 배제 (보호 블록은 분할하지 않고 원자 단위 유지)
+    const validChunks = rawChunks.map(c => c.trim()).filter(c => c.length > 0);
 
     // 첫 번째 청크에 원본 프론트매터 결합
     if (frontmatter && validChunks.length > 0) {
@@ -726,6 +683,232 @@ export class TranslationEngine {
     }
 
     return validChunks.length > 0 ? validChunks : [markdown];
+  }
+
+  /**
+   * 코드펜스/블록 수식/주석/콜아웃 등 보호 블록을 원자 단위로 분리합니다.
+   * 블록의 열림-닫힘 균형을 추적하여 블록 중간에서 청크가 나뉘지 않도록 합니다.
+   */
+  private extractAtomicMarkdownBlocks(body: string): Array<{ text: string; protectedBlock: boolean }> {
+    const lines = body.split(/\r?\n/);
+    const blocks: Array<{ text: string; protectedBlock: boolean }> = [];
+    let buffer: string[] = [];
+    let bufferProtected = false;
+    let fenceChar = '';
+    let fenceLen = 0;
+    let inMathBlock = false;
+    let inCommentBlock = false;
+    let inQuoteBlock = false;
+
+    const pushBlock = () => {
+      const text = buffer.join('\n').trim();
+      if (text) blocks.push({ text, protectedBlock: bufferProtected });
+      buffer = [];
+      bufferProtected = false;
+    };
+    const countToken = (line: string, token: string): number => line.split(token).length - 1;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+
+      // 코드펜스 내부: 닫는 펜스가 나올 때까지 무조건 유지
+      if (fenceChar) {
+        buffer.push(line);
+        const closeMatch = trimmed.match(/^(`{3,}|~{3,})\s*$/);
+        if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+          fenceChar = '';
+          fenceLen = 0;
+          pushBlock();
+        }
+        continue;
+      }
+
+      // 블록 수식($$...$$) 내부
+      if (inMathBlock) {
+        buffer.push(line);
+        if (countToken(line, '$$') % 2 === 1) {
+          inMathBlock = false;
+          pushBlock();
+        }
+        continue;
+      }
+
+      // 주석(%%...%%) 내부
+      if (inCommentBlock) {
+        buffer.push(line);
+        if (countToken(line, '%%') % 2 === 1) {
+          inCommentBlock = false;
+          pushBlock();
+        }
+        continue;
+      }
+
+      // 콜아웃/인용(>) 블록: 인용 접두사가 이어지는 동안 유지
+      if (inQuoteBlock) {
+        if (/^\s*>/.test(line)) {
+          buffer.push(line);
+          continue;
+        }
+        inQuoteBlock = false;
+        pushBlock();
+      }
+
+      // 코드펜스 시작
+      const openFence = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+      if (openFence) {
+        const marker = openFence[1];
+        bufferProtected = true;
+        buffer.push(line);
+        if (openFence[2].includes(marker)) {
+          // 한 줄에서 열고 닫은 형태
+          pushBlock();
+        } else {
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+        }
+        continue;
+      }
+
+      // 블록 수식 시작
+      if (countToken(line, '$$') % 2 === 1) {
+        inMathBlock = true;
+        bufferProtected = true;
+        buffer.push(line);
+        continue;
+      }
+
+      // 주석 시작
+      if (countToken(line, '%%') % 2 === 1) {
+        inCommentBlock = true;
+        bufferProtected = true;
+        buffer.push(line);
+        continue;
+      }
+
+      // 인용/콜아웃 시작
+      if (/^\s*>/.test(line)) {
+        inQuoteBlock = true;
+        bufferProtected = true;
+        buffer.push(line);
+        continue;
+      }
+
+      if (!trimmed) {
+        pushBlock();
+        continue;
+      }
+
+      buffer.push(line);
+    }
+
+    pushBlock();
+    return blocks;
+  }
+
+  /**
+   * 일반 텍스트 블록이 maxChunkLength를 초과할 때 줄 → 문장 → 고정 길이 하드 분할 순으로 분할합니다.
+   */
+  private pushSplitNormalBlock(text: string, maxChunkLength: number, rawChunks: string[]): void {
+    const lines = text.split(/\r?\n/);
+    if (lines.length > 1) {
+      let subLines: string[] = [];
+      let subLength = 0;
+      const flushLines = () => {
+        if (subLines.length > 0) {
+          rawChunks.push(subLines.join('\n').trim());
+          subLines = [];
+          subLength = 0;
+        }
+      };
+      for (const line of lines) {
+        if (line.length > maxChunkLength) {
+          flushLines();
+          this.pushHardSplit(line, maxChunkLength, rawChunks);
+          continue;
+        }
+        if (subLength + line.length > maxChunkLength && subLines.length > 0) {
+          flushLines();
+        }
+        subLines.push(line);
+        subLength += line.length + 1;
+      }
+      flushLines();
+      return;
+    }
+
+    const sentences = text.split(/(?<=[.?!])\s+/);
+    let subSentences: string[] = [];
+    let subLength = 0;
+    const flushSentences = () => {
+      if (subSentences.length > 0) {
+        rawChunks.push(subSentences.join(' ').trim());
+        subSentences = [];
+        subLength = 0;
+      }
+    };
+    for (const sentence of sentences) {
+      if (sentence.length > maxChunkLength) {
+        flushSentences();
+        this.pushHardSplit(sentence, maxChunkLength, rawChunks);
+        continue;
+      }
+      if (subLength + sentence.length > maxChunkLength && subSentences.length > 0) {
+        flushSentences();
+      }
+      subSentences.push(sentence);
+      subLength += sentence.length + 1;
+    }
+    flushSentences();
+  }
+
+  private pushHardSplit(text: string, maxChunkLength: number, rawChunks: string[]): void {
+    for (let offset = 0; offset < text.length; offset += maxChunkLength) {
+      const piece = text.slice(offset, offset + maxChunkLength).trim();
+      if (piece.length > 0) {
+        rawChunks.push(piece);
+      }
+    }
+  }
+
+  /**
+   * LLM이 출력 전체를 코드펜스로 감싼 경우에만 외곽 펜스를 제거합니다.
+   * - 첫 줄이 정확히 펜스(``` 또는 ```markdown 등)이고 마지막 줄이 정확히 닫는 펜스
+   * - 내부 펜스 짝이 균형(짝수)이고, 제거 후에도 펜스 개수가 균형(짝수)
+   * - 원문 청크 자체가 코드블록(펜스로 시작·끝)이면 실제 코드블록으로 보고 보존
+   */
+  private unwrapLlmOuterCodeFence(text: string, originalChunk?: string): string {
+    const trimmed = text.trim();
+    const lines = trimmed.split('\n');
+    if (lines.length < 3) return trimmed;
+
+    const firstLine = lines[0].trim();
+    const lastLine = lines[lines.length - 1].trim();
+    const openMatch = firstLine.match(/^(`{3,})[a-zA-Z0-9_-]*$/);
+    if (!openMatch || lastLine !== openMatch[1]) return trimmed;
+
+    // 원문 자체가 코드블록이면 실제 코드펜스를 보존
+    if (originalChunk) {
+      const origLines = originalChunk.trim().split('\n');
+      if (origLines.length >= 2) {
+        const origFirst = origLines[0].trim();
+        const origLast = origLines[origLines.length - 1].trim();
+        if (/^`{3,}/.test(origFirst) && /^`{3,}/.test(origLast)) {
+          return trimmed;
+        }
+      }
+    }
+
+    const innerLines = lines.slice(1, -1);
+    const innerFenceCount = innerLines.filter(l => /^`{3,}/.test(l.trim())).length;
+    // 내부 펜스 짝 균형 검증
+    if (innerFenceCount % 2 !== 0) return trimmed;
+
+    const unwrapped = innerLines.join('\n');
+    // 제거 후 펜스 개수 불균형 시 롤백
+    const remainingFenceCount = unwrapped.split('\n').filter(l => /^`{3,}/.test(l.trim())).length;
+    if (remainingFenceCount % 2 !== 0) return trimmed;
+
+    return unwrapped;
   }
 
   /**
