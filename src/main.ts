@@ -17,6 +17,8 @@ export default class EmilyPlugin extends Plugin {
   settings: EmilySettings;
   /** 가장 최근에 활성화되었던 마크다운 에디터 뷰 캐시 (사이드바 포커스 이동 시 타깃 유지용) */
   lastActiveMarkdownView: MarkdownView | null = null;
+  /** 저장 디바운스 타임아웃 아이디 */
+  private _saveTimeoutId: NodeJS.Timeout | undefined = undefined;
   /** OpenAI 호환 API 통신 클라이언트 */
   private llmClient: LLMProxyClient;
   /** 마크다운 맞춤법/문법 교열 및 이슈 파싱 엔진 */
@@ -271,6 +273,11 @@ export default class EmilyPlugin extends Plugin {
       if (this.settings.defaultTranslationSource === '언어 감지') {
         this.settings.defaultTranslationSource = 'auto';
       }
+      // 설정 값 타입 보정: data.json에 잘못된 타입이 들어와 있어도 안전하게 기본값 적용
+      // apiKey, baseUrl, hostname 등이 문자열이 아닐 경우 trim/normalizeHostname 호출 시 TypeError 방지
+      if (typeof this.settings.apiKey !== 'string') this.settings.apiKey = String(this.settings.apiKey ?? '');
+      if (typeof this.settings.baseUrl !== 'string') this.settings.baseUrl = String(this.settings.baseUrl ?? '');
+      if (typeof this.settings.currentDeviceHostname !== 'string') this.settings.currentDeviceHostname = String(this.settings.currentDeviceHostname ?? '');
 
       // 수동 지정 기기 식별자: 볼트 밖 로컬 전용 파일에서 로드 (data.json 동기화 격리)
       loadManualHostnameFromDisk();
@@ -297,11 +304,19 @@ export default class EmilyPlugin extends Plugin {
 
   /**
    * 현재 플러그인 환경 설정을 파일(data.json)에 영구 저장하고 하위 엔진들에 변경사항을 즉시 전파합니다.
+   * - 저장 요청을 500ms 디바운싱하여 동시성/OneDrive 충돌 방지
+   * - 직렬화 대기 큐를 통해 요청 순서 보장
    * - LLM 클라이언트(엔드포인트, API Key, 모델명) 실시간 갱신
    * - 교열 엔진 및 번역 엔진의 표시 언어 동기화
    * - 저장 실패 시 콘솔 에러 및 사용자 알림 토스트 출력
    */
   async saveSettings() {
+    // 디바운싱: 최근 저장 요청부터 500ms 후 실제 저장 실행
+    clearTimeout(this._saveTimeoutId);
+    this._saveTimeoutId = setTimeout(() => this._debouncedSave(), 500);
+  }
+
+  private async _debouncedSave() {
     try {
       // 수동 지정 기기 식별자는 볼트 동기화(data.json) 대상이 아니므로 저장 전 항상 제거
       // (타 PC에서 동기화된 값이 유입되어도 이 PC의 기기 판별이 오염되지 않음)

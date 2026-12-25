@@ -80,6 +80,8 @@ export interface DeviceKeyProfile {
 export interface EmilySettings {
   /** OpenAI 호환 API 엔드포인트 URL (예: https://api.openai.com/v1, http://localhost:11434/v1) */
   apiBaseUrl: string;
+  /** 설정 직렬화 시 호환성을 위한备用 baseUrl (data.json 로드 시 기본값 적용) */
+  baseUrl?: string;
   /** LLM API 인증 토큰 (로컬 오프라인 LLM 사용 시 빈 문자열 허용) */
   apiKey: string;
   /** 사용할 LLM 모델 식별자 (auto, gpt-4o, gemini-3.6-flash 등) */
