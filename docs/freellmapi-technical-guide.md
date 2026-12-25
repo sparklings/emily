@@ -1,6 +1,6 @@
 ---
 created: 2026-10-25
-last_updated: 2026-12-20
+last_updated: 2026-12-25
 tags:
   - assistant-emily
   - freellmapi
@@ -261,7 +261,7 @@ FreeLLMAPI 대시보드는 전 세계 60개 언어를 기본 지원합니다. �
 ```
 
 > [!TIP]
-> **다중 PC(OneDrive 동기화) 환경에서의 키 분리**: FreeLLMAPI는 PC마다 고유 통합 키(`freellmapi-...`)를 발급합니다. Assistant Emily는 데스크톱 런타임의 `os.hostname()`을 자동 감지·정규화하여 `deviceMappings[hostname]`에 기기별 프로바이더를 독립 바인딩하므로(`📍 이 기기에 적용` 시 전역 설정을 덮어쓰지 않음), 여러 PC에서 동일한 볼트를 동기화해도 키 충돌 없이 각 PC의 로컬 FreeLLMAPI에 연결할 수 있습니다.
+> **다중 PC(OneDrive 동기화) 환경에서의 키 분리**: FreeLLMAPI는 PC마다 고유 통합 키(`freellmapi-...`)를 발급합니다. Assistant Emily는 데스크톱 런타임의 `os.hostname()`을 자동 감지·정규화하여 `deviceMappings[hostname]`에 기기별 프로바이더를 독립 바인딩하므로(`📍 이 기기에 적용` 시 전역 설정을 덮어쓰지 않음), 여러 PC에서 동일한 볼트를 동기화해도 키 충돌 없이 각 PC의 로컬 FreeLLMAPI에 연결할 수 있습니다. 사용자가 직접 지정한 기기 식별자는 동기화되는 `data.json`에 저장되지 않고 볼트 밖 홈 디렉터리의 로컬 전용 파일(`~/.assistant-emily-device.json`)에만 보관되므로, 동기화를 통한 타 PC 식별자 오염도 차단됩니다.
 
 ### 5.2 대용량 유튜브 스크립트(##Transcript) 번역 및 교열 실증
 유튜브 클리핑 노트의 대용량 텍스트 번역 시 Assistant Emily와 FreeLLMAPI의 결합 동작 방식:
