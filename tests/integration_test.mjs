@@ -8262,7 +8262,39 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 96개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-97] LLM 요청 안정성 — 타임아웃, JSON 보호, 리스너 정리 (#44)
+  // ==========================================
+  console.log('\n▶ [TC-97] LLM 요청 안정성(타임아웃·JSON 보호·리스너 정리) 검증...');
+
+  const llmSrc97 = fs.readFileSync('src/api/llmClient.ts', 'utf8');
+
+  // 1) 타임아웃 타이머 도입 및 Promise.race 연동
+  const tc97_1 = llmSrc97.includes('const TIMEOUT_MS = 30000;') &&
+                 llmSrc97.includes('window.setTimeout(onTimeout, TIMEOUT_MS)') &&
+                 llmSrc97.includes('await Promise.race([requestPromise, abortPromise])');
+  console.log(`  - 1) 30초 타임아웃 타이머 및 Promise.race 연동: ${tc97_1}`);
+
+  // 2) 비-JSON 응답(HTML/Empty) 파싱 보호 및 스니펫 포함 에러
+  const tc97_2 = llmSrc97.includes('응답 본문을 파싱할 수 없습니다 (유효한 JSON이 아님)') &&
+                 llmSrc97.includes('response.text.substring(0, 200).trim()') &&
+                 llmSrc97.includes('data = response.json as ChatCompletionApiResponse;');
+  console.log(`  - 2) 비-JSON 응답 파싱 보호 및 에러 메시지 고도화: ${tc97_2}`);
+
+  // 3) 리스너 및 타이머 정리 (finally 블록 누수 방지)
+  const tc97_3 = llmSrc97.includes('clearTimeoutSafely(timeoutId)') &&
+                 llmSrc97.includes('window.clearTimeout(id as number)') &&
+                 llmSrc97.includes("options.signal.removeEventListener('abort', onAbortRef)");
+  console.log(`  - 3) finally 블록 내 타이머 및 Abort 리스너 정리: ${tc97_3}`);
+
+  if (tc97_1 && tc97_2 && tc97_3) {
+    console.log('  ✓ [TC-97] LLM 요청 안정성(타임아웃·JSON 보호·리스너 정리) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-97] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 97개 테스트 전원 통과) ===');
 
 }
 

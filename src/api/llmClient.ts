@@ -222,68 +222,105 @@ export class LLMProxyClient {
       };
     }
 
-    let requestPromise: Promise<RequestUrlResponse> = requestUrl({
+    // 타임아웃 상수는 30초 (연결 테스트 및 일반 요청 모두 무기한 대기 방지)
+    const TIMEOUT_MS = 30000;
+    // Obsidian 환경에서 window.setTimeout 반환 타입이 런타임(number)과 타입 정의(NodeJS.Timeout)가 불일치하여
+    // 타이머 식별자를 unknown으로 보관하고 window.clearTimeout에 전달한다.
+    let timeoutId: unknown;
+    const clearTimeoutSafely = (id: unknown): void => {
+      if (id !== undefined) {
+        window.clearTimeout(id as number);
+      }
+    };
+    let onAbortRef: (() => void) | undefined;
+
+    const requestPromise: Promise<RequestUrlResponse> = requestUrl({
       url: endpoint,
       method: 'POST',
       headers,
       body: JSON.stringify(payload)
     });
 
-    if (options?.signal) {
-      const signal = options.signal;
-      requestPromise = Promise.race([
-        requestPromise,
-        new Promise<never>((_, reject) => {
-          const onAbort = () => {
-            signal.removeEventListener('abort', onAbort);
-            const abortError = new Error('Task was cancelled by the user.');
-            abortError.name = 'AbortError';
-            reject(abortError);
-          };
-          if (signal.aborted) {
-            onAbort();
-          } else {
-            signal.addEventListener('abort', onAbort, { once: true });
-          }
-        })
-      ]);
+    const abortPromise = new Promise<never>((_, reject) => {
+      onAbortRef = () => {
+        const abortError = new Error('Task was cancelled by the user.');
+        abortError.name = 'AbortError';
+        reject(abortError);
+      };
+
+      const onTimeout = () => {
+        const timeoutError = new Error(`LLM 요청 타임아웃 (${TIMEOUT_MS / 1000}초). 서버 응답이 없습니다.`);
+        timeoutError.name = 'AbortError'; // 타임아웃도 중단으로 취급하여 엔진에서 취소로 인식하게 함
+        reject(timeoutError);
+      };
+
+      // 1) 사용자 중단 신호(AbortSignal) 감시
+      if (options?.signal) {
+        if (options.signal.aborted) {
+          onAbortRef();
+          return;
+        }
+        options.signal.addEventListener('abort', onAbortRef, { once: true });
+      }
+
+      // 2) 시스템 타임아웃 타이머
+      timeoutId = window.setTimeout(onTimeout, TIMEOUT_MS);
+    });
+
+    try {
+      const response = await Promise.race([requestPromise, abortPromise]);
+
+      if (response.status >= 400) {
+        throw new Error(`HTTP ${response.status}: ${response.text}`);
+      }
+
+      // 응답 본문이 유효한 JSON이 아닐 경우(HTML 에러 페이지 등) 대비 보호
+      let data: ChatCompletionApiResponse;
+      try {
+        data = response.json as ChatCompletionApiResponse;
+        if (!data || typeof data !== 'object') {
+          throw new Error('Response body is empty or not an object');
+        }
+      } catch {
+        const snippet = response.text ? response.text.substring(0, 200).trim() : 'No text body';
+        throw new Error(`응답 본문을 파싱할 수 없습니다 (유효한 JSON이 아님). 서버 메시지: ${snippet}`);
+      }
+
+      const choice = data.choices?.[0];
+      const content = choice?.message?.content || '';
+      const totalTimeMs = Date.now() - startTime;
+      const usage = data.usage;
+      const completionTokens = usage?.completion_tokens ?? Math.round(content.length / 3);
+      const tokensPerSec = totalTimeMs > 0 ? Math.round((completionTokens / (totalTimeMs / 1000)) * 10) / 10 : 0;
+
+      return {
+        content,
+        totalTimeMs,
+        tokensPerSec,
+        model: data.model || model,
+        id: data.id,
+        created: data.created,
+        system_fingerprint: data.system_fingerprint,
+        finish_reason: choice?.finish_reason,
+        usage: usage ? {
+          prompt_tokens: usage.prompt_tokens,
+          completion_tokens: usage.completion_tokens,
+          total_tokens: usage.total_tokens,
+          prompt_tokens_details: usage.prompt_tokens_details,
+          completion_tokens_details: usage.completion_tokens_details,
+          ...usage
+        } : undefined,
+        rawResponse: data,
+        providerUsed: 'primary',
+        failedOver: false
+      };
+    } finally {
+      // 타이머 및 리스너 정리 (누수 방지)
+      if (timeoutId) clearTimeoutSafely(timeoutId);
+      if (options?.signal && onAbortRef) {
+        options.signal.removeEventListener('abort', onAbortRef);
+      }
     }
-
-    const response = await requestPromise;
-
-    if (response.status >= 400) {
-      throw new Error(`HTTP ${response.status}: ${response.text}`);
-    }
-
-    const data = response.json as ChatCompletionApiResponse;
-    const choice = data.choices?.[0];
-    const content = choice?.message?.content || '';
-    const totalTimeMs = Date.now() - startTime;
-    const usage = data.usage;
-    const completionTokens = usage?.completion_tokens ?? Math.round(content.length / 3);
-    const tokensPerSec = totalTimeMs > 0 ? Math.round((completionTokens / (totalTimeMs / 1000)) * 10) / 10 : 0;
-
-    return {
-      content,
-      totalTimeMs,
-      tokensPerSec,
-      model: data.model || model,
-      id: data.id,
-      created: data.created,
-      system_fingerprint: data.system_fingerprint,
-      finish_reason: choice?.finish_reason,
-      usage: usage ? {
-        prompt_tokens: usage.prompt_tokens,
-        completion_tokens: usage.completion_tokens,
-        total_tokens: usage.total_tokens,
-        prompt_tokens_details: usage.prompt_tokens_details,
-        completion_tokens_details: usage.completion_tokens_details,
-        ...usage
-      } : undefined,
-      rawResponse: data,
-      providerUsed: 'primary',
-      failedOver: false
-    };
   }
 
   /**

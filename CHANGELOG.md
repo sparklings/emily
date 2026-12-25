@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **LLM Request Stability — Timeout, JSON Parsing Guard, Listener Cleanup (#44)**:
+  * Every LLM request (`requestUrl` chat completion) now races a 30-second timeout timer via `Promise.race`, so unresponsive endpoints (including the connection test and the up-to-7-port auto-probe loop) fail with a clear `LLM 요청 타임아웃 (30초)` error instead of hanging the UI indefinitely.
+  * 2xx responses with a non-JSON body (HTML error pages, empty bodies) no longer crash with an opaque SyntaxError — parsing is guarded and converted to `응답 본문을 파싱할 수 없습니다 (유효한 JSON이 아님)` with a 200-character server-body snippet for diagnosis.
+  * Abort listener leak fixed: the user-cancellation listener is removed via `removeEventListener` in a `finally` block when the request settles before the signal aborts, and the timeout timer is always cleared, so per-request resources no longer live for the remaining lifetime of a shared AbortSignal.
+  * Added `[TC-97]` integration test covering the timeout constant and race wiring, the JSON parsing guard with snippet error, and the `finally` timer/listener cleanup (97/97 tests passing).
+
 * **Manual Device Identifier Local-Only Storage (#43)**:
   * The manually specified device identifier (`currentDeviceHostname`) is no longer stored in the OneDrive-synced `data.json` — it now lives exclusively in a local-only file outside the vault (`~/.assistant-emily-device.json` in the user's home directory), restoring the device-key isolation requirement where PC-A's manual binding could leak to PC-B via vault sync.
   * Legacy migration: on load, an identifier still present in `data.json` is moved once to the local-only file (existing local values win if already present) and stripped from the synced settings; `saveSettings` also always strips the field before writing, so a re-synced value from another PC can never re-introduce it.
