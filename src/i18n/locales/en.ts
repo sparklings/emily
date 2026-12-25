@@ -517,6 +517,7 @@ export const en: TranslationStrings = {
     closeBtn: 'Close',
     viewModeAligned: 'Aligned Rows',
     viewModeFull: 'Full Document',
+    saveInProgressNotice: 'Save in progress. Please wait a moment.',
     emptyBlockPlaceholder: '(Empty - row aligned with blank space)',
     rowLabel: 'Row'
   },

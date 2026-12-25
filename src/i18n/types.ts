@@ -515,6 +515,7 @@ export interface TranslationStrings {
     closeBtn: string;
     viewModeAligned: string;
     viewModeFull: string;
+    saveInProgressNotice: string;
     emptyBlockPlaceholder: string;
     rowLabel: string;
   };

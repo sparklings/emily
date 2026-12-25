@@ -33,6 +33,7 @@ export class TranslationDiffModal extends Modal {
   private displayLang?: string;
   private backdropClickHandler?: (e: MouseEvent) => void;
   private backdropMouseDownHandler?: (e: MouseEvent) => void;
+  private isSaving = false; // vault.modify 동시성 방지 플래그
 
   private viewMode: 'aligned' | 'full' = 'aligned';
   private alignedRows: AlignedRow[] = [];
@@ -206,7 +207,14 @@ export class TranslationDiffModal extends Modal {
       cls: 'emily-btn-primary emily-translation-save-primary-btn'
     });
     primaryBtn.addEventListener('click', () => {
-      void this.applyEditedTranslation(primaryAction);
+      void (async () => {
+        try {
+          await this.applyEditedTranslation(primaryAction);
+        } catch (err) {
+          console.error('[Assistant Emily] 번역 저장 오류:', err);
+          new Notice('Assistant Emily: 번역 저장 중 오류가 발생했습니다.');
+        }
+      })();
     });
 
     const subRow = rightActions.createDiv({ cls: 'emily-translation-footer-subrow' });
@@ -218,7 +226,14 @@ export class TranslationDiffModal extends Modal {
         cls: 'emily-btn-secondary emily-translation-save-new-btn'
       });
       newFileSubBtn.addEventListener('click', () => {
-        void this.applyEditedTranslation('new_file');
+        void (async () => {
+          try {
+            await this.applyEditedTranslation('new_file');
+          } catch (err) {
+            console.error('[Assistant Emily] 번역 저장 오류:', err);
+            new Notice('Assistant Emily: 번역 저장 중 오류가 발생했습니다.');
+          }
+        })();
       });
     }
 
@@ -229,7 +244,14 @@ export class TranslationDiffModal extends Modal {
         cls: 'emily-btn-secondary emily-translation-append-btn'
       });
       appendSubBtn.addEventListener('click', () => {
-        void this.applyEditedTranslation('append');
+        void (async () => {
+          try {
+            await this.applyEditedTranslation('append');
+          } catch (err) {
+            console.error('[Assistant Emily] 번역 저장 오류:', err);
+            new Notice('Assistant Emily: 번역 저장 중 오류가 발생했습니다.');
+          }
+        })();
       });
     }
 
@@ -240,7 +262,14 @@ export class TranslationDiffModal extends Modal {
         cls: 'emily-btn-danger emily-translation-overwrite-btn'
       });
       overwriteSubBtn.addEventListener('click', () => {
-        void this.applyEditedTranslation('overwrite');
+        void (async () => {
+          try {
+            await this.applyEditedTranslation('overwrite');
+          } catch (err) {
+            console.error('[Assistant Emily] 번역 저장 오류:', err);
+            new Notice('Assistant Emily: 번역 저장 중 오류가 발생했습니다.');
+          }
+        })();
       });
     }
 
@@ -753,18 +782,28 @@ export class TranslationDiffModal extends Modal {
     }
 
     // 2. 에디터가 열려있지 않거나 에디터 갱신 후 vault 디스크 파일에 영구 저장 보장
-    const currentDoc = await this.app.vault.read(this.activeFile);
-    const updatedDoc = this.calculateUpdatedDoc(
-      currentDoc,
-      originalText,
-      oldTranslation,
-      newTranslation,
-      action,
-      isSelectionScope,
-      t
-    );
-    if (!editorUpdated || updatedDoc !== currentDoc) {
-      await this.app.vault.modify(this.activeFile, updatedDoc);
+    // - vault.modify 동시성 방지를 위해 저장 진행 중이면 건너뜀 (이전 저장 완료 대기)
+    if (this.isSaving) {
+      new Notice(t.transDiffModal.saveInProgressNotice || '저장 진행 중입니다. 잠시만 기다려 주세요.');
+      return;
+    }
+    this.isSaving = true;
+    try {
+      const currentDoc = await this.app.vault.read(this.activeFile);
+      const updatedDoc = this.calculateUpdatedDoc(
+        currentDoc,
+        originalText,
+        oldTranslation,
+        newTranslation,
+        action,
+        isSelectionScope,
+        t
+      );
+      if (!editorUpdated || updatedDoc !== currentDoc) {
+        await this.app.vault.modify(this.activeFile, updatedDoc);
+      }
+    } finally {
+      this.isSaving = false;
     }
   }
 
@@ -798,10 +837,10 @@ export class TranslationDiffModal extends Modal {
         }
         // 3. 원문 바로 뒤에 덧붙여진 구조 탐색
         if (cleanOrig && doc.includes(cleanOrig)) {
-          return doc.replace(cleanOrig, `${cleanOrig}\n\n${cleanNew}`);
+          return doc.replace(cleanOrig, cleanOrig + '\n\n' + cleanNew);
         }
         // 4. 폴백: 문서 끝에 덧붙이기
-        return `${doc}\n\n${cleanNew}`;
+        return doc + '\n\n' + cleanNew;
       } else {
         // action === 'overwrite' (선택 영역을 새 번역문으로 덮어쓰기)
         if (cleanOrig && cleanOld && doc.includes(`${cleanOrig}\n\n${cleanOld}`)) {
@@ -822,9 +861,9 @@ export class TranslationDiffModal extends Modal {
         const headerIdx = doc.indexOf(header);
         if (headerIdx !== -1) {
           const origPart = doc.slice(headerIdx);
-          return `${cleanNew}\n\n---\n\n${origPart}`;
+          return cleanNew + '\n\n---\n\n' + origPart;
         }
-        return `${cleanNew}\n\n---\n\n## 📄 ${t.common.originalDocHeader}\n\n${cleanOrig || doc}`;
+        return cleanNew + '\n\n---\n\n## 📄 ' + t.common.originalDocHeader + '\n\n' + (cleanOrig || doc);
       } else {
         // 전체 문서 덮어쓰기
         return cleanNew;

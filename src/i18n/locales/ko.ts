@@ -517,6 +517,7 @@ export const ko: TranslationStrings = {
     closeBtn: '닫기',
     viewModeAligned: '문단·행 맞춤 대조',
     viewModeFull: '전문 편집 뷰',
+    saveInProgressNotice: '저장 진행 중입니다. 잠시만 기다려 주세요.',
     emptyBlockPlaceholder: '(해당 영역 비어 있음 - 빈 줄 보정됨)',
     rowLabel: '행'
   },
