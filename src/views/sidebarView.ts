@@ -129,6 +129,8 @@ export class EmilySidebarView extends ItemView {
   private subTitleEl: HTMLElement | null = null;
   private currentApplyBtn: HTMLButtonElement | null = null;
   private currentStatusBoxEl: HTMLElement | null = null;
+  private keyboardHandlersRegistered: boolean = false;
+  private static readonly MAX_SESSIONS = 50;
 
   constructor(leaf: WorkspaceLeaf, plugin: EmilyPlugin) {
     super(leaf);
@@ -306,6 +308,12 @@ export class EmilySidebarView extends ItemView {
     this.registerDomEvent(document, 'selectionchange', () => {
       this.debouncedUpdateTargetDocument();
     });
+
+    // Register keyboard handlers once (防止 누적 등록)
+    if (!this.keyboardHandlersRegistered) {
+      this.setupKeyboardHandlers();
+      this.keyboardHandlersRegistered = true;
+    }
   }
 
   renderView() {
@@ -408,8 +416,6 @@ export class EmilySidebarView extends ItemView {
 
     // 4. Sidebar Floating Navigator (Docked inside sidebar at bottom-right)
     this.renderSidebarNavigator(container);
-
-    this.setupKeyboardHandlers();
   }
 
   public onTaskFinished() {
@@ -1159,6 +1165,9 @@ export class EmilySidebarView extends ItemView {
     const editor = targetView.editor;
     const currentDoc = editor.getValue();
     const activeFile = targetView.file;
+
+    // 현재 실행에 사용할 statusBox를 업데이트 (재시작 시 새 박스 참조 보장)
+    this.currentStatusBoxEl = statusBoxEl;
 
     if (!currentDoc.trim()) {
       new Notice(t.sidebar.emptyDocNotice);
@@ -2114,6 +2123,11 @@ export class EmilySidebarView extends ItemView {
       const card = this.createSessionCard(this.sessionsContainerEl, sessionData);
       sessionData.sessionEl = card;
       this.sessions.push(sessionData);
+    }
+    // 세션 히스토리 상한 적용 (오래된 세션부터 제거하여 메모리 누적 방지)
+    while (this.sessions.length > EmilySidebarView.MAX_SESSIONS) {
+      const oldest = this.sessions.shift();
+      oldest?.sessionEl?.remove();
     }
     this.plugin.recordSessionFromSidebar?.(sessionData);
 
@@ -3136,6 +3150,16 @@ export class EmilySidebarView extends ItemView {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
     }
+    // 실행 중인 작업 정리 및 폼 잠금 해제
+    if (this.isExecuting) {
+      this.isExecuting = false;
+      this.lockedTargetFile = null;
+      this.lockedTargetView = null;
+      this.setFormDisabledState(false);
+      if (this.currentApplyBtn) this.currentApplyBtn.disabled = false;
+    }
+    // 키보드 핸들러 재등록 플래그 초기화 (뷰 재오픈 시 1회 등록 보장)
+    this.keyboardHandlersRegistered = false;
   }
 
   /**
@@ -3213,7 +3237,15 @@ export class EmilySidebarView extends ItemView {
         || this.activeFormContainerEl.createDiv({ cls: 'emily-status-box' });
     }
     const statusBoxEl = this.currentStatusBoxEl;
-    if (!statusBoxEl) return;
+    if (!statusBoxEl) {
+      // 잠금 해제 후 종료 (폼 영구 잠금 방지)
+      this.isExecuting = false;
+      this.lockedTargetFile = null;
+      this.lockedTargetView = null;
+      this.setFormDisabledState(false);
+      if (this.currentApplyBtn) this.currentApplyBtn.disabled = false;
+      return;
+    }
 
     statusBoxEl.addClass('is-visible');
     statusBoxEl.empty();
