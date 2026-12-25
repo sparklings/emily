@@ -18,7 +18,7 @@ export default class EmilyPlugin extends Plugin {
   /** 가장 최근에 활성화되었던 마크다운 에디터 뷰 캐시 (사이드바 포커스 이동 시 타깃 유지용) */
   lastActiveMarkdownView: MarkdownView | null = null;
   /** 저장 디바운스 타임아웃 아이디 */
-  private _saveTimeoutId: NodeJS.Timeout | undefined = undefined;
+  private _saveTimeoutId: number | undefined = undefined;
   /** OpenAI 호환 API 통신 클라이언트 */
   private llmClient: LLMProxyClient;
   /** 마크다운 맞춤법/문법 교열 및 이슈 파싱 엔진 */
@@ -312,8 +312,8 @@ export default class EmilyPlugin extends Plugin {
    */
   async saveSettings() {
     // 디바운싱: 최근 저장 요청부터 500ms 후 실제 저장 실행
-    clearTimeout(this._saveTimeoutId);
-    this._saveTimeoutId = setTimeout(() => this._debouncedSave(), 500);
+    window.clearTimeout(this._saveTimeoutId);
+    this._saveTimeoutId = window.setTimeout(() => { void this._debouncedSave(); }, 500);
   }
 
   private async _debouncedSave() {
