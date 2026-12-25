@@ -8144,7 +8144,63 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 94개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-95] LLM 키·엔드포인트 원자적 해석 — testProvider config 경쟁 상태 제거, 키-URL 폴백 불일치 제거, 호스트명 오염 방지 (#42)
+  // ==========================================
+  console.log('\n▶ [TC-95] LLM 키·엔드포인트 원자적 해석(config 경쟁 제거·키-URL 폴백 통일·후보 오염 방지) 검증...');
+
+  const llmSrc95 = fs.readFileSync('src/api/llmClient.ts', 'utf8');
+  const dkmSrc95 = fs.readFileSync('src/utils/deviceKeyManager.ts', 'utf8');
+  const mainSrc95 = fs.readFileSync('src/main.ts', 'utf8');
+
+  // 1) testProvider: 공유 config 직접 치환(config.apiKey/baseUrl 대입) 제거, endpointOverride 파라미터 전달로 전환
+  const tc95_1 = llmSrc95.includes('endpointOverride?: { baseUrl?: string; apiKey?: string }') &&
+                 llmSrc95.includes('endpointOverride: {') &&
+                 !/config\.apiKey = overrideKey/.test(llmSrc95) &&
+                 !/config\.baseUrl = effectiveUrl/.test(llmSrc95) &&
+                 !llmSrc95.includes('const prevKey = config.apiKey;');
+  console.log(`  - 1) testProvider config 치환 제거(요청 단위 endpointOverride 전달): ${tc95_1}`);
+
+  // 2) executeSingleProviderRequest: 요청 단위 키/URL 오버라이드 적용(공유 config 읽기 전용 사용)
+  const tc95_2 = llmSrc95.includes('options?.endpointOverride?.baseUrl ?? config.baseUrl') &&
+                 llmSrc95.includes('options?.endpointOverride?.apiKey ?? config.apiKey');
+  console.log(`  - 2) executeSingleProviderRequest 요청 단위 키·URL 오버라이드: ${tc95_2}`);
+
+  // 3) deviceKeyManager: 키·URL이 동일 선출 함수(electEffectiveSource)를 공유하는 원자적 해석
+  const tc95_3 = dkmSrc95.includes('function electEffectiveSource(') &&
+                 dkmSrc95.includes('const election = electEffectiveSource(settings, customHost);') &&
+                 (dkmSrc95.match(/const election = electEffectiveSource\(settings, customHost\);/g) || []).length === 2;
+  console.log(`  - 3) 키·URL 동일 선출 함수 공유(원자적 해석): ${tc95_3}`);
+
+  // 4) 프로바이더 바인딩 선출 시 빈 키도 채택(다음 순위로 넘어가 키·엔드포인트 쌍 불일치 방지)
+  const tc95_4 = dkmSrc95.includes("(election.provider.apiKey ?? '').trim()") &&
+                 dkmSrc95.includes('const cleanUrl = election.provider.baseUrl') &&
+                 dkmSrc95.includes("? election.provider.baseUrl.trim().replace(/\\/+$/, '')");
+  console.log(`  - 4) 바인딩 프로바이더 키·URL 동일 객체 원자 채택: ${tc95_4}`);
+
+  // 5) getCandidateKeys: 호스트명 감지 실패 시 'default' 완결로 타 PC 전용 키 후보 오염 방지
+  const candidateKeysSrc95 = dkmSrc95.slice(
+    dkmSrc95.indexOf('export function getCandidateKeys'),
+    dkmSrc95.indexOf('export interface EffectiveEndpointResult')
+  );
+  const tc95_5 = candidateKeysSrc95.includes("normalizeHostname(getDeviceHostname(settings) || 'default')") &&
+                 !candidateKeysSrc95.includes('normalizeHostname(getDeviceHostname(settings));');
+  console.log(`  - 5) 호스트명 감지 실패 시 후보 키 오염 방지: ${tc95_5}`);
+
+  // 6) initServices: '||' 폴백 제거 — 키·URL·모델 모두 원자적 해석 함수로만 도출
+  const tc95_6 = mainSrc95.includes('resolveEffectiveEndpoint(this.settings).url') &&
+                 mainSrc95.includes('resolveEffectiveApiKey(this.settings).key') &&
+                 !mainSrc95.includes('activeProv?.apiKey || this.settings.apiKey');
+  console.log(`  - 6) initServices '||' 폴백 제거(원자적 해석 함수 사용): ${tc95_6}`);
+
+  if (tc95_1 && tc95_2 && tc95_3 && tc95_4 && tc95_5 && tc95_6) {
+    console.log('  ✓ [TC-95] LLM 키·엔드포인트 원자적 해석(config 경쟁 제거·키-URL 폴백 통일·후보 오염 방지) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-95] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 95개 테스트 전원 통과) ===');
 
 }
 

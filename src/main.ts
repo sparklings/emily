@@ -7,7 +7,7 @@ import { LLMProxyClient } from './api/llmClient';
 import { ProofreadingEngine } from './core/proofreadingEngine';
 import { TranslationEngine } from './core/translationEngine';
 import { getTranslation } from './i18n';
-import { migrateDeviceProfiles, migrateLegacySettingsToProviders, getEffectiveProviderForDevice } from './utils/deviceKeyManager';
+import { migrateDeviceProfiles, migrateLegacySettingsToProviders, resolveEffectiveApiKey, resolveEffectiveEndpoint, getEffectiveModelForDevice } from './utils/deviceKeyManager';
 
 /**
  * Assistant Emily - 옵시디언 마크다운 지능형 교열 및 번역 전문 플러그인 메인 클래스
@@ -235,10 +235,11 @@ export default class EmilyPlugin extends Plugin {
    * 코어 백엔드 서비스(LLM 클라이언트, 교열 엔진, 번역 엔진, 일관성 엔진)를 초기화합니다.
    */
   public initServices() {
-    const activeProv = getEffectiveProviderForDevice(this.settings);
-    const effectiveUrl = activeProv?.baseUrl || this.settings.apiBaseUrl;
-    const effectiveKey = activeProv?.apiKey || this.settings.apiKey;
-    const effectiveModel = activeProv?.models?.[0]?.id || this.settings.modelName;
+    // (#42) 키·URL·모델을 원자적 해석 함수로만 도출해
+    // 빈 문자열 프로바이더 키(로컬 LLM)에 전역 클라우드 키가 섞이는 쌍 불일치를 제거
+    const effectiveUrl = resolveEffectiveEndpoint(this.settings).url;
+    const effectiveKey = resolveEffectiveApiKey(this.settings).key;
+    const effectiveModel = getEffectiveModelForDevice(this.settings) || this.settings.modelName;
 
     this.llmClient = new LLMProxyClient(
       effectiveUrl,

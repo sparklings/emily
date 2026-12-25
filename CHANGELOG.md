@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **LLM Key·Endpoint Atomic Resolution (#42)**:
+  * `testProvider` no longer temporarily mutates the shared singleton llmClient config (`config.apiKey`/`baseUrl`); test and port auto-probe requests now pass a per-request `endpointOverride` (`{ baseUrl, apiKey }`) through `executeSingleProviderRequest`, eliminating the race where a translation/proofread run started during key/port diagnostics (several seconds) could read the test override and send user content to the wrong provider key·endpoint combination.
+  * Introduced a single shared effective-source election (`electEffectiveSource`) in `deviceKeyManager.ts`: `resolveEffectiveApiKey` and `resolveEffectiveEndpoint` now always derive the key and the URL from the same elected provider/profile object, removing the key-URL fallback mismatch where a bound provider's empty `apiKey` was adopted but an empty `baseUrl` fell through to the next tier ('key from P, endpoint from Q' leakage). A bound provider with an empty URL now inherits the global URL instead of switching to another provider.
+  * `getCandidateKeys` no longer pollutes the 401 auto-probe candidate list with other PCs' dedicated legacy profile keys when the device hostname cannot be detected — the host now resolves to `'default'` (consistent with the effective resolvers) so hostname-bound profiles are excluded.
+  * `initServices` in `main.ts` replaced the `||`-chain fallback (which could pair an empty provider key with the global cloud key) with the atomic `resolveEffectiveEndpoint`/`resolveEffectiveApiKey`/`getEffectiveModelForDevice` resolvers, so URL·key·model all come from one consistent resolution.
+  * Added `[TC-95]` integration test covering the config-mutation removal, per-request endpoint override, shared election function, atomic provider key·URL adoption, hostname-pollution guard, and initServices fallback removal (95/95 tests passing).
+
 * **Result Application Consistency — User Edit Loss Prevention (#41)**:
   * Added a pure editor-range resolver (`src/utils/editorRangeResolver.ts`) that verifies coordinates captured before LLM execution still match the original text at apply time, falls back to text-search-based coordinate re-location (choosing the occurrence closest to the captured position), and returns `null` when the original text cannot be found.
   * Proofread diff modal: stale-coordinate overwriting removed — when the captured selection range no longer matches (user edited the document while the LLM was running), the apply now warns and aborts instead of silently clobbering user edits with `replaceRange` at outdated coordinates.

@@ -385,50 +385,50 @@ export interface EffectiveApiKeyResult {
  * 1순위: 기기 식별자(호스트명)와 일치하는 기기 프로필 키 (data.json 동기화)
  * 2순위: data.json에 동기화된 전역 기본 키
  */
-export function resolveEffectiveApiKey(
+/**
+ * (#42) 키와 URL을 항상 동일한 프로바이더/프로필 객체에서 원자적으로 해석하기 위한
+ * effective 소스 선출. 선출 기준은 "어떤 객체가 선택되었는가"이며 필드 존재 여부가 아님.
+ * resolveEffectiveApiKey와 resolveEffectiveEndpoint가 동일한 선출 결과를 공유해
+ * '키는 P, 엔드포인트는 Q' 유출을 원천 차단한다.
+ */
+type EffectiveSourceElection =
+  | { kind: 'global'; hostMatched?: string }
+  | { kind: 'provider'; provider: AIProviderConfig; hostMatched?: string }
+  | { kind: 'legacyProfile'; profile: DeviceKeyProfile; hostMatched?: string };
+
+function electEffectiveSource(
   settings: EmilySettings,
   customHost?: string
-): EffectiveApiKeyResult {
-  const globalKey = settings.apiKey || '';
-
-  // 기기별 분기 기능이 비활성화된 경우 전역 키 사용
+): EffectiveSourceElection {
+  // 기기별 분기 기능이 비활성화된 경우 전역 사용
   if (settings.useDeviceKeyOverride === false) {
-    return { key: globalKey, source: 'global' };
+    return { kind: 'global' };
   }
 
   const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
   const mappings = settings.deviceMappings || {};
   const providers = settings.providers || [];
 
-  // 0순위: 신규 YOLO 프로바이더 독립 매핑 (deviceMappings) 확인 (OneDrive 다중 PC 격리)
+  // 0순위: 신규 YOLO 프로바이더 독립 매핑 (deviceMappings) — 키·URL 동일 선출
   if (providers.length > 0 && currentHost && mappings[currentHost]?.providerId) {
     const boundId = mappings[currentHost].providerId;
     if (boundId === '__global__') {
-      return { key: globalKey, source: 'global' };
+      return { kind: 'global', hostMatched: currentHost };
     }
     const found = providers.find((p) => p.id === boundId);
-    if (found && found.apiKey !== undefined) {
-      return {
-        key: found.apiKey.trim(),
-        source: 'profile',
-        profileName: found.name,
-        hostnameMatched: currentHost
-      };
+    if (found) {
+      return { kind: 'provider', provider: found, hostMatched: currentHost };
     }
   }
 
   if (providers.length > 0 && mappings['default']?.providerId) {
     const boundId = mappings['default'].providerId;
-    if (boundId !== '__global__') {
-      const found = providers.find((p) => p.id === boundId);
-      if (found && found.apiKey !== undefined) {
-        return {
-          key: found.apiKey.trim(),
-          source: 'profile',
-          profileName: found.name,
-          hostnameMatched: 'default'
-        };
-      }
+    if (boundId === '__global__') {
+      return { kind: 'global', hostMatched: 'default' };
+    }
+    const found = providers.find((p) => p.id === boundId);
+    if (found) {
+      return { kind: 'provider', provider: found, hostMatched: 'default' };
     }
   }
 
@@ -438,20 +438,12 @@ export function resolveEffectiveApiKey(
   if (!customHost) {
     const activeId = getActiveProfileId(settings);
     if (activeId === '__global__') {
-      return { key: globalKey, source: 'global' };
+      return { kind: 'global' };
     }
     if (activeId && profiles.length > 0) {
       const activeProf = profiles.find((p) => p.id === activeId);
       if (activeProf) {
-        const pKey = activeProf.apiKey || activeProf.provider1Key;
-        if (pKey && pKey.trim().length > 0) {
-          return {
-            key: pKey.trim(),
-            source: 'profile',
-            profileName: activeProf.name,
-            hostnameMatched: activeProf.hostname
-          };
-        }
+        return { kind: 'legacyProfile', profile: activeProf, hostMatched: activeProf.hostname };
       }
     }
   }
@@ -462,35 +454,56 @@ export function resolveEffectiveApiKey(
       const pHost = (p.hostname || '').trim().toLowerCase();
       return pHost && pHost === currentHost;
     });
-
     if (matchedProfile) {
-      const pKey = matchedProfile.apiKey || matchedProfile.provider1Key;
-      if (pKey && pKey.trim().length > 0) {
-        return {
-          key: pKey.trim(),
-          source: 'profile',
-          profileName: matchedProfile.name,
-          hostnameMatched: matchedProfile.hostname
-        };
-      }
+      return { kind: 'legacyProfile', profile: matchedProfile, hostMatched: matchedProfile.hostname };
     }
   }
 
   // 3순위: 신규 프로바이더 기본값 (defaultProviderId)
-  if (providers.length > 0) {
-    if (settings.defaultProviderId && settings.defaultProviderId !== '__global__') {
-      const defProv = providers.find((p) => p.id === settings.defaultProviderId);
-      if (defProv && defProv.apiKey !== undefined) {
-        return {
-          key: defProv.apiKey.trim(),
-          source: 'profile',
-          profileName: defProv.name
-        };
-      }
+  if (providers.length > 0 && settings.defaultProviderId && settings.defaultProviderId !== '__global__') {
+    const defProv = providers.find((p) => p.id === settings.defaultProviderId);
+    if (defProv) {
+      return { kind: 'provider', provider: defProv };
     }
   }
 
-  // 4순위: 기본 전역 동기화 키 반환
+  // 4순위: 전역
+  return { kind: 'global' };
+}
+
+export function resolveEffectiveApiKey(
+  settings: EmilySettings,
+  customHost?: string
+): EffectiveApiKeyResult {
+  const globalKey = settings.apiKey || '';
+  const election = electEffectiveSource(settings, customHost);
+
+  if (election.kind === 'global') {
+    return { key: globalKey, source: 'global' };
+  }
+
+  if (election.kind === 'provider') {
+    // (#42) 선출된 프로바이더의 키는 빈 문자열(로컬 LLM 등)이어도 채택한다.
+    // 다음 순위로 넘어가면 URL은 프로바이더 P, 키는 다른 소스가 되는 쌍 불일치가 발생한다.
+    return {
+      key: (election.provider.apiKey ?? '').trim(),
+      source: 'profile',
+      profileName: election.provider.name,
+      hostnameMatched: election.hostMatched
+    };
+  }
+
+  // 레거시 프로필: 프로필 키가 없으면 전역 키로 완결
+  // (레거시 URL도 전역 URL 기준 포트 오버라이드이므로 전역 키와 한 쌍이 설계 의도다)
+  const pKey = election.profile.apiKey || election.profile.provider1Key;
+  if (pKey && pKey.trim().length > 0) {
+    return {
+      key: pKey.trim(),
+      source: 'profile',
+      profileName: election.profile.name,
+      hostnameMatched: election.hostMatched
+    };
+  }
   return { key: globalKey, source: 'global' };
 }
 
@@ -511,7 +524,9 @@ export function getCandidateKeys(
 ): CandidateKeyItem[] {
   const results: CandidateKeyItem[] = [];
   const seenKeys = new Set<string>();
-  const currentHost = normalizeHostname(getDeviceHostname(settings));
+  // (#42) 호스트명 감지 실패 시 'default'로 완결해 타 PC 전용 레거시 프로필 키가
+  // 401 진단 후보에 오염되는 것을 방지 (resolveEffective*와 동일한 완결 기준)
+  const currentHost = normalizeHostname(getDeviceHostname(settings) || 'default');
 
   const addKey = (k: string | null | undefined, label: string, source: 'profile' | 'global', profileId?: string) => {
     if (!k) return;
@@ -572,138 +587,48 @@ export function resolveEffectiveEndpoint(
 ): EffectiveEndpointResult {
   const globalUrl = settings.apiBaseUrl || 'https://api.openai.com/v1';
   const cleanGlobalUrl = globalUrl.trim().replace(/\/+$/, '');
-
-  // 기기별 분기 비활성화 시 전역 URL 사용
-  if (settings.useDeviceKeyOverride === false) {
-    return {
-      url: cleanGlobalUrl,
-      source: 'global',
-      port: extractPort(cleanGlobalUrl) || undefined
-    };
-  }
-
-  const currentHost = normalizeHostname(customHost || getDeviceHostname(settings) || 'default');
-  const mappings = settings.deviceMappings || {};
-  const providers = settings.providers || [];
-
-  // 0순위: 신규 YOLO 프로바이더 독립 매핑 (deviceMappings) 확인 (OneDrive 다중 PC 격리)
-  if (providers.length > 0 && currentHost && mappings[currentHost]?.providerId) {
-    const boundId = mappings[currentHost].providerId;
-    if (boundId === '__global__') {
-      return {
-        url: cleanGlobalUrl,
-        source: 'global',
-        port: extractPort(cleanGlobalUrl) || undefined
-      };
-    }
-    const found = providers.find((p) => p.id === boundId);
-    if (found && found.baseUrl) {
-      const cleanUrl = found.baseUrl.trim().replace(/\/+$/, '');
-      return {
-        url: cleanUrl,
-        source: 'profile',
-        profileName: found.name,
-        hostnameMatched: currentHost,
-        port: extractPort(cleanUrl) || undefined
-      };
-    }
-  }
-
-  if (providers.length > 0 && mappings['default']?.providerId) {
-    const boundId = mappings['default'].providerId;
-    if (boundId !== '__global__') {
-      const found = providers.find((p) => p.id === boundId);
-      if (found && found.baseUrl) {
-        const cleanUrl = found.baseUrl.trim().replace(/\/+$/, '');
-        return {
-          url: cleanUrl,
-          source: 'profile',
-          profileName: found.name,
-          hostnameMatched: 'default',
-          port: extractPort(cleanUrl) || undefined
-        };
-      }
-    }
-  }
-
-  const profiles = settings.deviceProfiles || [];
-
-  // 1순위: 활성 프로필 ID (명시적 customHost가 없을 때 최우선)
-  if (!customHost) {
-    const activeId = getActiveProfileId(settings);
-    if (activeId === '__global__') {
-      return {
-        url: cleanGlobalUrl,
-        source: 'global',
-        port: extractPort(cleanGlobalUrl) || undefined
-      };
-    }
-    if (activeId && profiles.length > 0) {
-      const activeProf = profiles.find((p) => p.id === activeId);
-      if (activeProf) {
-        const pUrl = activeProf.url || activeProf.provider1Url;
-        if (pUrl && pUrl.trim().length > 0) {
-          const effective = applyPortOrUrl(cleanGlobalUrl, pUrl);
-          const isPortOnly = /^\d+$/.test(pUrl.trim().replace(/^:/, ''));
-          return {
-            url: effective,
-            source: 'profile',
-            profileName: activeProf.name,
-            hostnameMatched: activeProf.hostname,
-            isPortOverride: isPortOnly,
-            port: extractPort(effective) || undefined
-          };
-        }
-      }
-    }
-  }
-
-  // 2순위: 기기 프로필 목록에서 호스트명 매칭 확인
-  if (profiles.length > 0 && currentHost) {
-    const matchedProfile = profiles.find((p) => {
-      const pHost = (p.hostname || '').trim().toLowerCase();
-      return pHost && pHost === currentHost;
-    });
-
-    if (matchedProfile) {
-      const pUrl = matchedProfile.url || matchedProfile.provider1Url;
-      if (pUrl && pUrl.trim().length > 0) {
-        const effective = applyPortOrUrl(cleanGlobalUrl, pUrl);
-        const isPortOnly = /^\d+$/.test(pUrl.trim().replace(/^:/, ''));
-        return {
-          url: effective,
-          source: 'profile',
-          profileName: matchedProfile.name,
-          hostnameMatched: matchedProfile.hostname,
-          isPortOverride: isPortOnly,
-          port: extractPort(effective) || undefined
-        };
-      }
-    }
-  }
-
-  // 3순위: 신규 프로바이더 기본값 (defaultProviderId)
-  if (providers.length > 0) {
-    if (settings.defaultProviderId && settings.defaultProviderId !== '__global__') {
-      const defProv = providers.find((p) => p.id === settings.defaultProviderId);
-      if (defProv && defProv.baseUrl) {
-        const cleanUrl = defProv.baseUrl.trim().replace(/\/+$/, '');
-        return {
-          url: cleanUrl,
-          source: 'profile',
-          profileName: defProv.name,
-          port: extractPort(cleanUrl) || undefined
-        };
-      }
-    }
-  }
-
-  // 4순위: 기본 전역 동기화 URL 반환
-  return {
+  const globalResult = (): EffectiveEndpointResult => ({
     url: cleanGlobalUrl,
     source: 'global',
     port: extractPort(cleanGlobalUrl) || undefined
-  };
+  });
+
+  // (#42) 키 해석과 동일한 선출 함수를 공유해 키·URL이 항상 같은 객체에서 나온다
+  const election = electEffectiveSource(settings, customHost);
+
+  if (election.kind === 'global') {
+    return globalResult();
+  }
+
+  if (election.kind === 'provider') {
+    // 선출된 프로바이더의 URL이 비어 있으면 전역 URL을 상속한다(다른 프로바이더로 넘어가지 않음)
+    const cleanUrl = election.provider.baseUrl
+      ? election.provider.baseUrl.trim().replace(/\/+$/, '')
+      : cleanGlobalUrl;
+    return {
+      url: cleanUrl,
+      source: election.provider.baseUrl ? 'profile' : 'global',
+      profileName: election.provider.name,
+      hostnameMatched: election.hostMatched,
+      port: extractPort(cleanUrl) || undefined
+    };
+  }
+
+  // 레거시 프로필: 전역 URL 기준 포트/URL 오버라이드 (전역 키와 한 쌍)
+  const pUrl = election.profile.url || election.profile.provider1Url;
+  if (pUrl && pUrl.trim().length > 0) {
+    const effective = applyPortOrUrl(cleanGlobalUrl, pUrl);
+    const isPortOnly = /^\d+$/.test(pUrl.trim().replace(/^:/, ''));
+    return {
+      url: effective,
+      source: 'profile',
+      profileName: election.profile.name,
+      hostnameMatched: election.hostMatched,
+      isPortOverride: isPortOnly,
+      port: extractPort(effective) || undefined
+    };
+  }
+  return globalResult();
 }
 
 /**

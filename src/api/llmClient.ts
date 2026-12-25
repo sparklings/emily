@@ -168,12 +168,21 @@ export class LLMProxyClient {
       max_tokens?: number;
       response_format?: { type: string };
       signal?: AbortSignal;
+      /**
+       * (#42) 테스트·진단 요청용 키/엔드포인트 오버라이드.
+       * 공유 config를 변형하지 않고 요청에만 적용되어,
+       * 진단 실행 중 다른 작업의 chatCompletion이 테스트용 키·URL을 읽는
+       * 경쟁 상태를 원천 차단한다.
+       */
+      endpointOverride?: { baseUrl?: string; apiKey?: string };
     }
   ): Promise<LLMResponse> {
     const config = this.config;
     const startTime = Date.now();
     const model = options?.model || config.model || 'auto';
-    const endpoint = `${config.baseUrl}/chat/completions`;
+    const baseUrl = (options?.endpointOverride?.baseUrl ?? config.baseUrl).replace(/\/+$/, '');
+    const apiKey = options?.endpointOverride?.apiKey ?? config.apiKey;
+    const endpoint = `${baseUrl}/chat/completions`;
 
     if (options?.signal?.aborted) {
       const abortError = new Error('Task was cancelled by the user.');
@@ -185,8 +194,8 @@ export class LLMProxyClient {
       'Content-Type': 'application/json'
     };
 
-    if (config.apiKey) {
-      headers['Authorization'] = `Bearer ${config.apiKey}`;
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
     }
 
     const payload: ChatCompletionPayload = {
@@ -204,7 +213,7 @@ export class LLMProxyClient {
     }
 
     // OpenRouter 또는 reasoning/thinking 지원 모델의 reasoning 토큰 누출 방지
-    const isReasoningOrOpenRouter = config.baseUrl.includes('openrouter.ai') ||
+    const isReasoningOrOpenRouter = baseUrl.includes('openrouter.ai') ||
       /(?:note|r1|reasoning|thinking|qwq)/i.test(model);
     if (isReasoningOrOpenRouter) {
       payload.reasoning = {
@@ -321,17 +330,20 @@ export class LLMProxyClient {
     const startTime = Date.now();
     const { system, user } = PromptBuilder.buildGreetingPrompt(locale, timePeriod);
 
-    // 임시 키/URL 테스트인 경우 요청 동안 치환
-    const prevKey = config.apiKey;
-    const prevUrl = config.baseUrl;
-    if (overrideKey !== undefined) config.apiKey = overrideKey;
-    if (overrideUrl !== undefined) config.baseUrl = effectiveUrl;
-
     try {
+      // (#42) 공유 config를 변형하지 않고 요청에만 오버라이드를 적용해
+      // 테스트 중 다른 작업의 chatCompletion이 테스트용 키·URL을 읽는 경쟁 상태를 제거
       const response = await this.executeSingleProviderRequest([
         { role: 'system', content: system },
         { role: 'user', content: user }
-      ], { temperature: 0.3, max_tokens: 200 });
+      ], {
+        temperature: 0.3,
+        max_tokens: 200,
+        endpointOverride: {
+          apiKey: overrideKey,
+          baseUrl: overrideUrl
+        }
+      });
 
       const cleanedGreeting = PromptBuilder.cleanGreetingMessage(response.content);
 
@@ -362,9 +374,6 @@ export class LLMProxyClient {
         testedUrl: effectiveUrl,
         isLocalhost: isLocal
       };
-    } finally {
-      if (overrideKey !== undefined) config.apiKey = prevKey;
-      if (overrideUrl !== undefined) config.baseUrl = prevUrl;
     }
   }
 
