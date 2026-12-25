@@ -13,6 +13,15 @@ import { getTranslation } from '../i18n';
  * - 단락별 원문 병기(paragraph_bilingual) 포맷팅
  * - 동아시아 볼드 공백 후처리
  */
+interface TranslationStats {
+  totalTimeMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  lastModel: string;
+  lastResponse: LLMResponse | null;
+}
+
 export class TranslationEngine {
   private client: LLMProxyClient;
   private app: App;
@@ -20,6 +29,8 @@ export class TranslationEngine {
   private readonly CHUNK_SIZE_THRESHOLD = 1800;
   private readonly CHUNK_RETRY_LIMIT = 3;
   private readonly CHUNK_THROTTLE_MS = 250;
+  private readonly MAX_TRUNCATION_SPLIT_DEPTH = 5;
+  private readonly MIN_SPLITTABLE_CHUNK_LENGTH = 200;
 
   constructor(client: LLMProxyClient, app: App, displayLanguage?: string) {
     this.client = client;
@@ -129,13 +140,15 @@ export class TranslationEngine {
     const totalChunks = chunks.length;
 
     let accumulatedTranslatedMarkdown = '';
-    let totalTimeMs = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-    let totalTokens = 0;
-    let lastModel = 'auto';
-    let lastResponse: LLMResponse | null = null;
     let processedChunkCount = 0;
+    const stats: TranslationStats = {
+      totalTimeMs: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      lastModel: 'auto',
+      lastResponse: null
+    };
 
     for (let i = 0; i < totalChunks; i++) {
       if (signal?.aborted) {
@@ -159,156 +172,20 @@ export class TranslationEngine {
         onProgress(actualChunkIndex + 1, totalChunks);
       }
 
-      // 마크다운 고유 문법 및 보호 요소 마스킹 (위키링크, 태그, 콜아웃, 수식, 코드블록 등)
-      const maskResult = MarkdownMasker.mask(chunk, {
-        translateCodeComments: options.translateCodeComments
-      });
-
-      const { system, user } = PromptBuilder.buildTranslationPrompt(
-        maskResult.maskedText,
-        options,
-        customInstruction
-      );
-
       // 청크 간 안전 스로틀링 (Inter-chunk Throttling): 연속 요청으로 인한 프록시 부하 방지
       if (i > 0) {
         await new Promise(resolve => window.setTimeout(resolve, this.CHUNK_THROTTLE_MS));
       }
 
-      // 지수 백오프 재시도 래퍼 적용 (502/503/504/fetch failed 등 일시적 통신 장애 대응)
-      const response = await this.executeWithRetry(
-        () => this.client.chatCompletion(
-          [
-            { role: 'system', content: system },
-            { role: 'user', content: user }
-          ],
-          {
-            temperature: 0.3,
-            max_tokens: 4096,
-            signal
-          }
-        ),
-        signal
+      // 단일 청크 번역 (finish_reason === 'length' 시 폐기 후 청크 재분할 재요청)
+      const { restoredChunk } = await this.translateChunkWithTruncationRecovery(
+        chunk,
+        options,
+        customInstruction,
+        signal,
+        stats,
+        0
       );
-
-      if (response.finish_reason === 'length') {
-        console.warn(`Assistant Emily: Translation chunk ${i + 1}/${totalChunks} was truncated by LLM output limit.`);
-      }
-
-      lastResponse = response;
-      lastModel = response.model || lastModel;
-      totalTimeMs += response.totalTimeMs || 0;
-
-      if (response.usage) {
-        totalPromptTokens += response.usage.prompt_tokens || 0;
-        totalCompletionTokens += response.usage.completion_tokens || 0;
-        totalTokens += response.usage.total_tokens || 0;
-      }
-
-      let chunkTranslated = MarkdownFormatter.stripThinkingProcess(response.content.trim());
-
-      // 마크다운 코드블록 래핑 언래핑
-      if (chunkTranslated.startsWith('```markdown') && chunkTranslated.endsWith('```')) {
-        chunkTranslated = chunkTranslated.replace(/^```markdown\n/, '').replace(/\n```$/, '');
-      } else if (chunkTranslated.startsWith('```') && chunkTranslated.endsWith('```')) {
-        chunkTranslated = chunkTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
-      }
-
-      // 코드블록 내부 잔여 thinking 태그/블록 2차 정제
-      chunkTranslated = MarkdownFormatter.stripThinkingProcess(chunkTranslated);
-
-      // 타임스탬프 삭제 OFF 시, LLM이 줄바꿈을 지우거나 단일 \n으로 병합한 타임스탬프 토큰 앞의 줄바꿈 복원
-      if (!options.removeTimestamps) {
-        chunkTranslated = this.restoreTimestampTokenNewlines(chunkTranslated, maskResult.maskMap);
-      }
-
-      // 마스킹 토큰 원본 복원 & 프론트매터 보존
-      let restoredChunk = MarkdownMasker.restore(
-        chunkTranslated,
-        maskResult.maskMap,
-        maskResult.frontmatter
-      );
-
-      // 한국어 번역인데 한글이 없거나 번역 본문이 비어있는 경우 (독백만 뱉고 잘린 경우)
-      const isTargetKorean = (options.targetLanguage || '').includes('한국어') || (options.targetLanguage || '').toLowerCase().includes('korean');
-
-      // 한국어 번역인 경우 중국어 간체자/한자 유출(Cross-lingual Leakage) 정제
-      if (isTargetKorean) {
-        restoredChunk = MarkdownFormatter.cleanChineseLeakage(restoredChunk);
-      }
-
-      const validation = this.validateTranslationQuality(chunk, restoredChunk, options.targetLanguage);
-      let isValidTranslation = validation.isValid;
-
-      // 번역 실패 감지 시 (미번역 영어 누출 또는 CoT 독백 등) 1회 엄격한 다이렉트 프롬프트로 자가 치유(Self-Healing) 재시도
-      if (!isValidTranslation && chunk.trim().length > 30) {
-        console.warn(`[Assistant Emily] Model '${lastModel}' produced invalid translation (${validation.reason}). Initiating self-healing retry...`);
-        const preserveLineBreaksNote = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(maskResult.maskedText)
-          ? '\nPreserve all timestamps and original line breaks (\\n) 1:1 without merging/reflowing lines, and translate literally line by line.'
-          : '';
-        const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.${preserveLineBreaksNote}\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
-        const retryResponse = await this.executeWithRetry(
-          () => this.client.chatCompletion(
-            [
-              { role: 'system', content: `You are an exact markdown translator. Output ONLY the translated markdown text in ${options.targetLanguage}. Do NOT write any thoughts, notes, or explanations.` },
-              { role: 'user', content: retryUserPrompt }
-            ],
-            {
-              temperature: 0.1,
-              max_tokens: 4096,
-              signal
-            }
-          ),
-          signal
-        );
-
-        // 재시도 미채택 시 복원할 원래 응답 메타데이터 보존 (채택 응답과 최종 메타데이터 불일치 방지)
-        const adoptedResponse = lastResponse;
-        const adoptedModel = lastModel;
-
-        lastResponse = retryResponse;
-        lastModel = retryResponse.model || lastModel;
-        totalTimeMs += retryResponse.totalTimeMs || 0;
-        if (retryResponse.usage) {
-          totalPromptTokens += retryResponse.usage.prompt_tokens || 0;
-          totalCompletionTokens += retryResponse.usage.completion_tokens || 0;
-          totalTokens += retryResponse.usage.total_tokens || 0;
-        }
-
-        let retryTranslated = MarkdownFormatter.stripThinkingProcess(retryResponse.content.trim());
-        if (retryTranslated.startsWith('```markdown') && retryTranslated.endsWith('```')) {
-          retryTranslated = retryTranslated.replace(/^```markdown\n/, '').replace(/\n```$/, '');
-        } else if (retryTranslated.startsWith('```') && retryTranslated.endsWith('```')) {
-          retryTranslated = retryTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
-        }
-        retryTranslated = MarkdownFormatter.stripThinkingProcess(retryTranslated);
-        if (!options.removeTimestamps) {
-          retryTranslated = this.restoreTimestampTokenNewlines(retryTranslated, maskResult.maskMap);
-        }
-        const retryRestored = MarkdownMasker.restore(
-          retryTranslated,
-          maskResult.maskMap,
-          maskResult.frontmatter
-        );
-
-        const retryCheck = this.validateTranslationQuality(chunk, retryRestored, options.targetLanguage);
-        if (retryCheck.isValid) {
-          restoredChunk = retryRestored;
-          isValidTranslation = true;
-        } else {
-          // 재시도 결과가 검증을 통과하지 못하면 원래 채택 응답의 메타데이터를 유지
-          lastResponse = adoptedResponse;
-          lastModel = adoptedModel;
-        }
-      }
-
-      if (!isValidTranslation && chunk.trim().length > 30) {
-        // [Graceful Resilience]: 전체 번역을 중단(Fatal Throw)시키지 않고,
-        // 정제된 결과물을 보존하여 끝까지 파일 생성을 완주합니다.
-        console.warn(
-          `[Assistant Emily] Model '${lastModel}' produced partial or incomplete translation for chunk ${i + 1}/${totalChunks}. Proceeding with sanitized content to ensure completion.`
-        );
-      }
 
       accumulatedTranslatedMarkdown += (accumulatedTranslatedMarkdown ? '\n\n' : '') + restoredChunk.trim();
     }
@@ -368,27 +245,313 @@ export class TranslationEngine {
     // 4. 보존 전략(Preservation Strategy) 파일 적용
     await this.applyPreservationStrategy(activeFile, markdownContent, finalTranslatedMarkdown, options, result);
 
-    const calculatedTokensPerSec = totalTimeMs > 0 && totalCompletionTokens > 0
-      ? Number(((totalCompletionTokens / totalTimeMs) * 1000).toFixed(1))
-      : lastResponse?.tokensPerSec;
+    const calculatedTokensPerSec = stats.totalTimeMs > 0 && stats.completionTokens > 0
+      ? Number(((stats.completionTokens / stats.totalTimeMs) * 1000).toFixed(1))
+      : stats.lastResponse?.tokensPerSec;
 
     return {
       result,
-      totalTimeMs,
+      totalTimeMs: stats.totalTimeMs,
       tokensPerSec: calculatedTokensPerSec,
-      model: lastModel,
-      usage: totalTokens > 0 ? {
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalTokens
-      } : lastResponse?.usage,
-      id: lastResponse?.id,
-      finish_reason: lastResponse?.finish_reason,
-      system_fingerprint: lastResponse?.system_fingerprint,
-      created: lastResponse?.created,
+      model: stats.lastModel,
+      usage: stats.totalTokens > 0 ? {
+        prompt_tokens: stats.promptTokens,
+        completion_tokens: stats.completionTokens,
+        total_tokens: stats.totalTokens
+      } : stats.lastResponse?.usage,
+      id: stats.lastResponse?.id,
+      finish_reason: stats.lastResponse?.finish_reason,
+      system_fingerprint: stats.lastResponse?.system_fingerprint,
+      created: stats.lastResponse?.created,
       providerUsed: 'primary',
       failedOver: false
     };
+  }
+
+  /**
+   * 응답 메타데이터(모델, 소요 시간, 토큰 사용량)를 누적 통계에 반영합니다.
+   */
+  private recordResponseStats(stats: TranslationStats, response: LLMResponse): void {
+    stats.lastResponse = response;
+    stats.lastModel = response.model || stats.lastModel;
+    stats.totalTimeMs += response.totalTimeMs || 0;
+    if (response.usage) {
+      stats.promptTokens += response.usage.prompt_tokens || 0;
+      stats.completionTokens += response.usage.completion_tokens || 0;
+      stats.totalTokens += response.usage.total_tokens || 0;
+    }
+  }
+
+  /**
+   * LLM 응답이 토큰 한도로 잘렸을 때(finish_reason === 'length') 결과를 폐기하고
+   * 청크를 재분할하여 다시 번역합니다. 분할 불가/깊이 초과 시 null을 반환합니다.
+   */
+  private async retryBySplittingTruncatedChunk(
+    chunk: string,
+    options: TranslationOptions,
+    customInstruction: string | undefined,
+    signal: AbortSignal | undefined,
+    stats: TranslationStats,
+    depth: number
+  ): Promise<{ restoredChunk: string } | null> {
+    if (depth >= this.MAX_TRUNCATION_SPLIT_DEPTH) {
+      return null;
+    }
+    const split = this.splitChunkForTruncation(chunk);
+    if (!split) {
+      return null;
+    }
+
+    console.warn(
+      `[Assistant Emily] Splitting truncated chunk (depth ${depth + 1}/${this.MAX_TRUNCATION_SPLIT_DEPTH}): ${split.left.length} + ${split.right.length} chars.`
+    );
+    const leftResult = await this.translateChunkWithTruncationRecovery(
+      split.left,
+      options,
+      customInstruction,
+      signal,
+      stats,
+      depth + 1
+    );
+    const rightResult = await this.translateChunkWithTruncationRecovery(
+      split.right,
+      options,
+      customInstruction,
+      signal,
+      stats,
+      depth + 1
+    );
+    return {
+      restoredChunk: `${leftResult.restoredChunk}${split.separator}${rightResult.restoredChunk}`
+    };
+  }
+
+  /**
+   * 잘린 청크를 문단 → 줄바꿈 → 문장 경계 순으로 가장 가까운 지점에서 분할합니다.
+   * 경계가 없으면 고정 길이 하드 분할로 폴백합니다.
+   */
+  private splitChunkForTruncation(chunk: string): { left: string; right: string; separator: string } | null {
+    const trimmed = chunk.trim();
+    if (trimmed.length < this.MIN_SPLITTABLE_CHUNK_LENGTH) {
+      return null;
+    }
+
+    const mid = Math.floor(trimmed.length / 2);
+    const windowSize = Math.max(80, Math.floor(trimmed.length * 0.25));
+    const minIndex = Math.max(1, mid - windowSize);
+    const maxIndex = Math.min(trimmed.length - 1, mid + windowSize);
+
+    let splitIndex = this.findNearestBoundaryIndex(trimmed, /(?:\r?\n){2,}/g, mid, minIndex, maxIndex);
+    if (splitIndex < 0) {
+      splitIndex = this.findNearestBoundaryIndex(trimmed, /\r?\n/g, mid, minIndex, maxIndex);
+    }
+    if (splitIndex < 0) {
+      splitIndex = this.findNearestBoundaryIndex(trimmed, /[.!?。！？]\s+/g, mid, minIndex, maxIndex);
+    }
+    if (splitIndex < 0) {
+      splitIndex = mid; // 고정 길이 하드 분할 폴백
+    }
+
+    const left = trimmed.slice(0, splitIndex).trim();
+    const right = trimmed.slice(splitIndex).trim();
+    if (!left || !right) {
+      return null;
+    }
+
+    // 분할 지점의 원본 공백(예: 문단 구분 \n\n, 문장 구분 공백)을 보존
+    const whitespaceMatch = trimmed.slice(splitIndex).match(/^\s*/);
+    const separator = whitespaceMatch ? whitespaceMatch[0] : '';
+    return { left, right, separator };
+  }
+
+  private findNearestBoundaryIndex(
+    text: string,
+    pattern: RegExp,
+    mid: number,
+    minIndex: number,
+    maxIndex: number
+  ): number {
+    let bestIndex = -1;
+    let bestDistance = Number.MAX_SAFE_INTEGER;
+    const regex = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
+      const index = match.index + match[0].length;
+      if (index < minIndex || index > maxIndex) {
+        continue;
+      }
+      const distance = Math.abs(index - mid);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    }
+    return bestIndex;
+  }
+
+  /**
+   * 단일 청크를 번역합니다.
+   * - 기본 요청이 finish_reason === 'length'면 결과를 폐기하고 청크를 재분할해 재요청합니다.
+   * - 자가 치유(Self-Healing) 재시도 응답도 동일하게 finish_reason === 'length'를 검사합니다.
+   * - 그 외 품질 검증/정제/복원 파이프라인을 수행합니다.
+   */
+  private async translateChunkWithTruncationRecovery(
+    chunk: string,
+    options: TranslationOptions,
+    customInstruction: string | undefined,
+    signal: AbortSignal | undefined,
+    stats: TranslationStats,
+    depth: number
+  ): Promise<{ restoredChunk: string }> {
+    // 마크다운 고유 문법 및 보호 요소 마스킹 (위키링크, 태그, 콜아웃, 수식, 코드블록 등)
+    const maskResult = MarkdownMasker.mask(chunk, {
+      translateCodeComments: options.translateCodeComments
+    });
+
+    const { system, user } = PromptBuilder.buildTranslationPrompt(
+      maskResult.maskedText,
+      options,
+      customInstruction
+    );
+
+    // 지수 백오프 재시도 래퍼 적용 (502/503/504/fetch failed 등 일시적 통신 장애 대응)
+    const response = await this.executeWithRetry(
+      () => this.client.chatCompletion(
+        [
+          { role: 'system', content: system },
+          { role: 'user', content: user }
+        ],
+        {
+          temperature: 0.3,
+          max_tokens: 4096,
+          signal
+        }
+      ),
+      signal
+    );
+
+    this.recordResponseStats(stats, response);
+
+    if (response.finish_reason === 'length') {
+      console.warn(`[Assistant Emily] Translation output truncated (finish_reason=length) for chunk of ${chunk.length} chars at depth ${depth}.`);
+      const splitResult = await this.retryBySplittingTruncatedChunk(chunk, options, customInstruction, signal, stats, depth);
+      if (splitResult) {
+        return splitResult;
+      }
+      console.warn('[Assistant Emily] Truncated chunk cannot be split further; keeping processed output.');
+    }
+
+    let chunkTranslated = MarkdownFormatter.stripThinkingProcess(response.content.trim());
+
+    // 마크다운 코드블록 래핑 언래핑
+    if (chunkTranslated.startsWith('```markdown') && chunkTranslated.endsWith('```')) {
+      chunkTranslated = chunkTranslated.replace(/^```markdown\n/, '').replace(/\n```$/, '');
+    } else if (chunkTranslated.startsWith('```') && chunkTranslated.endsWith('```')) {
+      chunkTranslated = chunkTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
+    }
+
+    // 코드블록 내부 잔여 thinking 태그/블록 2차 정제
+    chunkTranslated = MarkdownFormatter.stripThinkingProcess(chunkTranslated);
+
+    // 타임스탬프 삭제 OFF 시, LLM이 줄바꿈을 지우거나 단일 \n으로 병합한 타임스탬프 토큰 앞의 줄바꿈 복원
+    if (!options.removeTimestamps) {
+      chunkTranslated = this.restoreTimestampTokenNewlines(chunkTranslated, maskResult.maskMap);
+    }
+
+    // 마스킹 토큰 원본 복원 & 프론트매터 보존
+    let restoredChunk = MarkdownMasker.restore(
+      chunkTranslated,
+      maskResult.maskMap,
+      maskResult.frontmatter
+    );
+
+    // 한국어 번역인데 한글이 없거나 번역 본문이 비어있는 경우 (독백만 뱉고 잘린 경우)
+    const isTargetKorean = (options.targetLanguage || '').includes('한국어') || (options.targetLanguage || '').toLowerCase().includes('korean');
+
+    // 한국어 번역인 경우 중국어 간체자/한자 유출(Cross-lingual Leakage) 정제
+    if (isTargetKorean) {
+      restoredChunk = MarkdownFormatter.cleanChineseLeakage(restoredChunk);
+    }
+
+    const validation = this.validateTranslationQuality(chunk, restoredChunk, options.targetLanguage);
+    let isValidTranslation = validation.isValid;
+
+    // 번역 실패 감지 시 (미번역 영어 누출 또는 CoT 독백 등) 1회 엄격한 다이렉트 프롬프트로 자가 치유(Self-Healing) 재시도
+    if (!isValidTranslation && chunk.trim().length > 30) {
+      console.warn(`[Assistant Emily] Model '${stats.lastModel}' produced invalid translation (${validation.reason}). Initiating self-healing retry...`);
+      const preserveLineBreaksNote = !options.removeTimestamps && PromptBuilder.hasTimestampPatterns(maskResult.maskedText)
+        ? '\nPreserve all timestamps and original line breaks (\\n) 1:1 without merging/reflowing lines, and translate literally line by line.'
+        : '';
+      const retryUserPrompt = `[CRITICAL - TRANSLATE 100% INTO ${options.targetLanguage} NOW]\nYou previously outputted untranslated English text or monologue. That is STRICTLY PROHIBITED.\nYou MUST translate EVERY SINGLE ENGLISH SENTENCE into ${options.targetLanguage}. NEVER copy or output untranslated English text.${preserveLineBreaksNote}\nOutput ONLY the complete translated markdown.\n\n[Source Text]\n${maskResult.maskedText}`;
+      const retryResponse = await this.executeWithRetry(
+        () => this.client.chatCompletion(
+          [
+            { role: 'system', content: `You are an exact markdown translator. Output ONLY the translated markdown text in ${options.targetLanguage}. Do NOT write any thoughts, notes, or explanations.` },
+            { role: 'user', content: retryUserPrompt }
+          ],
+          {
+            temperature: 0.1,
+            max_tokens: 4096,
+            signal
+          }
+        ),
+        signal
+      );
+
+      // 재시도 미채택 시 복원할 원래 응답 메타데이터 보존 (채택 응답과 최종 메타데이터 불일치 방지)
+      const adoptedResponse = stats.lastResponse;
+      const adoptedModel = stats.lastModel;
+
+      this.recordResponseStats(stats, retryResponse);
+
+      // 재시도 응답도 잘림 여부 검사: 잘린 재시도는 채택하지 않고 청크 재분할 재요청
+      if (retryResponse.finish_reason === 'length') {
+        console.warn(`[Assistant Emily] Self-healing retry output truncated (finish_reason=length) for chunk of ${chunk.length} chars at depth ${depth}.`);
+        stats.lastResponse = adoptedResponse;
+        stats.lastModel = adoptedModel;
+        const splitResult = await this.retryBySplittingTruncatedChunk(chunk, options, customInstruction, signal, stats, depth);
+        if (splitResult) {
+          return splitResult;
+        }
+        return { restoredChunk };
+      }
+
+      let retryTranslated = MarkdownFormatter.stripThinkingProcess(retryResponse.content.trim());
+      if (retryTranslated.startsWith('```markdown') && retryTranslated.endsWith('```')) {
+        retryTranslated = retryTranslated.replace(/^```markdown\n/, '').replace(/\n```$/, '');
+      } else if (retryTranslated.startsWith('```') && retryTranslated.endsWith('```')) {
+        retryTranslated = retryTranslated.replace(/^```\w*\n/, '').replace(/\n```$/, '');
+      }
+      retryTranslated = MarkdownFormatter.stripThinkingProcess(retryTranslated);
+      if (!options.removeTimestamps) {
+        retryTranslated = this.restoreTimestampTokenNewlines(retryTranslated, maskResult.maskMap);
+      }
+      const retryRestored = MarkdownMasker.restore(
+        retryTranslated,
+        maskResult.maskMap,
+        maskResult.frontmatter
+      );
+
+      const retryCheck = this.validateTranslationQuality(chunk, retryRestored, options.targetLanguage);
+      if (retryCheck.isValid) {
+        restoredChunk = retryRestored;
+        isValidTranslation = true;
+      } else {
+        // 재시도 결과가 검증을 통과하지 못하면 원래 채택 응답의 메타데이터를 유지
+        stats.lastResponse = adoptedResponse;
+        stats.lastModel = adoptedModel;
+      }
+    }
+
+    if (!isValidTranslation && chunk.trim().length > 30) {
+      // [Graceful Resilience]: 전체 번역을 중단(Fatal Throw)시키지 않고,
+      // 정제된 결과물을 보존하여 끝까지 파일 생성을 완주합니다.
+      console.warn(
+        `[Assistant Emily] Model '${stats.lastModel}' produced partial or incomplete translation for chunk of ${chunk.length} chars. Proceeding with sanitized content to ensure completion.`
+      );
+    }
+
+    return { restoredChunk };
   }
 
   /**
@@ -539,8 +702,23 @@ export class TranslationEngine {
       rawChunks.push(currentChunkParagraphs.join('\n\n'));
     }
 
-    // 공백/개행만 있는 빈 청크 원천 배제
-    const validChunks = rawChunks.map(c => c.trim()).filter(c => c.length > 0);
+    // 공백/개행만 있는 빈 청크 원천 배제 + 고정 길이 하드 분할 최종 안전 가드
+    // (문장/줄바꿈 경계가 없는 단일 장문에서도 maxChunkLength 초과 청크가 생성되지 않도록 보장)
+    const validChunks: string[] = [];
+    for (const rawChunk of rawChunks) {
+      const trimmedChunk = rawChunk.trim();
+      if (!trimmedChunk) continue;
+      if (trimmedChunk.length <= maxChunkLength) {
+        validChunks.push(trimmedChunk);
+        continue;
+      }
+      for (let offset = 0; offset < trimmedChunk.length; offset += maxChunkLength) {
+        const piece = trimmedChunk.slice(offset, offset + maxChunkLength).trim();
+        if (piece.length > 0) {
+          validChunks.push(piece);
+        }
+      }
+    }
 
     // 첫 번째 청크에 원본 프론트매터 결합
     if (frontmatter && validChunks.length > 0) {

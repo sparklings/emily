@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **LLM Output Truncation (`finish_reason=length`) Handling (#53)**:
+  * A truncated translation response (`finish_reason === 'length'`) is now discarded instead of being silently accepted; the affected chunk is re-split at the nearest paragraph, line, or sentence boundary (with fixed-length hard-split fallback) and re-requested recursively (up to depth 5).
+  * The self-healing retry response is also checked for `finish_reason === 'length'`; a truncated retry is not adopted and triggers the same split-and-retry recovery.
+  * `splitIntoSmartChunks` now enforces a final hard-split guard so no chunk ever exceeds `maxChunkLength`, even for a single long paragraph with no sentence boundaries.
+  * Proofreading responses now check `finish_reason === 'length'` and show a user `Notice` warning that the result may be incomplete instead of silently returning zero items.
+  * Added `[TC-98]` integration test covering truncation detection, split/retry wiring, hard-split guard, and proofreading notice (98 tests).
+
 * **LLM Request Stability — Timeout, JSON Parsing Guard, Listener Cleanup (#44)**:
   * Every LLM request (`requestUrl` chat completion) now races a 30-second timeout timer via `Promise.race`, so unresponsive endpoints (including the connection test and the up-to-7-port auto-probe loop) fail with a clear `LLM 요청 타임아웃 (30초)` error instead of hanging the UI indefinitely.
   * 2xx responses with a non-JSON body (HTML error pages, empty bodies) no longer crash with an opaque SyntaxError — parsing is guarded and converted to `응답 본문을 파싱할 수 없습니다 (유효한 JSON이 아님)` with a 200-character server-body snippet for diagnosis.

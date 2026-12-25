@@ -1,3 +1,4 @@
+import { Notice } from 'obsidian';
 import { LLMProxyClient, LLMUsage } from '../api/llmClient';
 import { PromptBuilder } from '../api/promptBuilder';
 import { ProofreadDiffItem, ProofreadOptions } from '../types/proofread';
@@ -101,6 +102,12 @@ export class ProofreadingEngine {
       ],
       { temperature: 0.2, signal }
     );
+
+    // 출력이 토큰 한도로 잘린 경우(finish_reason === 'length') JSON이 중간에 끊겨 조용히 0건이 되는 것을 방지하기 위해 사용자에게 알림
+    if (response.finish_reason === 'length') {
+      console.warn('[Assistant Emily] Proofreading output truncated (finish_reason=length); parsed items may be incomplete.');
+      new Notice('⚠️ 교정 응답이 길이 제한으로 잘렸습니다. 결과가 불완전할 수 있으니 문서를 나누어 다시 시도해 주세요.', 8000);
+    }
 
     const allowedCategories = new Set<string>();
     if (options.checkSpelling) {

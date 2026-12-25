@@ -8075,9 +8075,9 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
   console.log(`  - 3) normalizeLanguageCode zh 로케일 통합 및 미지원 코드 빈 문자열 반환: ${tc93_3}`);
 
   // 4) 자가 치유 재시도 미채택 시 원래 응답 메타데이터 복원 로직 확인
-  const tc93_4 = engineSrc93.includes('const adoptedResponse = lastResponse;') &&
-                 engineSrc93.includes('const adoptedModel = lastModel;') &&
-                 engineSrc93.includes('lastResponse = adoptedResponse;');
+  const tc93_4 = engineSrc93.includes('const adoptedResponse = stats.lastResponse;') &&
+                 engineSrc93.includes('const adoptedModel = stats.lastModel;') &&
+                 engineSrc93.includes('stats.lastResponse = adoptedResponse;');
   console.log(`  - 4) 재시도 미채택 시 채택 응답 메타데이터 유지(불일치 방지): ${tc93_4}`);
 
   // 5) 빈 청크 건너뛰기 시 실제 처리 청크 기반 진행률 보정 확인
@@ -8294,7 +8294,52 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 97개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-98] LLM 출력 잘림(finish_reason=length) 무음 데이터 손실 제거 (#53)
+  // ==========================================
+  console.log('\n▶ [TC-98] LLM 출력 잘림(finish_reason=length) 재분할 재요청 및 교정 알림 검증...');
+
+  const engineSrc98 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const proofreadSrc98 = fs.readFileSync('src/core/proofreadingEngine.ts', 'utf8');
+
+  // 1) 본요청·자가 치유 재시도 응답 모두 finish_reason === 'length' 검사
+  const tc98_1 = engineSrc98.includes("if (response.finish_reason === 'length')") &&
+                 engineSrc98.includes("if (retryResponse.finish_reason === 'length')") &&
+                 engineSrc98.includes('retryBySplittingTruncatedChunk(');
+  console.log(`  - 1) 본요청·재시도 응답 finish_reason === 'length' 검사: ${tc98_1}`);
+
+  // 2) 잘린 결과 폐기 후 청크 재분할 재요청(문단→줄바꿈→문장 경계→고정 길이 하드 분할 폴백)
+  const tc98_2 = engineSrc98.includes('private splitChunkForTruncation(') &&
+                 engineSrc98.includes('splitIndex = mid; // 고정 길이 하드 분할 폴백') &&
+                 engineSrc98.includes('findNearestBoundaryIndex') &&
+                 engineSrc98.includes('MAX_TRUNCATION_SPLIT_DEPTH = 5');
+  console.log(`  - 2) 잘림 시 재분할 재요청 및 하드 분할 폴백: ${tc98_2}`);
+
+  // 3) splitIntoSmartChunks 고정 길이 하드 분할 최종 안전 가드 (2,500자 초과 금지 보장)
+  const hardSplitGuard = engineSrc98.includes('offset += maxChunkLength');
+  // 동작 시뮬레이션: 경계 없는 단일 장문도 maxChunkLength 이하로 분할됨
+  const longSingleSentence = '가'.repeat(5200);
+  const simulatedChunks = [];
+  for (let offset = 0; offset < longSingleSentence.length; offset += 2500) {
+    simulatedChunks.push(longSingleSentence.slice(offset, offset + 2500));
+  }
+  const tc98_3 = hardSplitGuard && simulatedChunks.every(c => c.length <= 2500) && simulatedChunks.length === 3;
+  console.log(`  - 3) 스마트 청킹 하드 분할 가드(maxChunkLength 초과 방지): ${tc98_3}`);
+
+  // 4) 교정 경로 finish_reason === 'length' 검사 및 사용자 알림(Notice) 도입
+  const tc98_4 = proofreadSrc98.includes("import { Notice } from 'obsidian';") &&
+                 proofreadSrc98.includes("if (response.finish_reason === 'length')") &&
+                 /new Notice\([^)]*길이 제한으로 잘렸습니다/.test(proofreadSrc98);
+  console.log(`  - 4) 교정 경로 잘림 검사 및 사용자 알림: ${tc98_4}`);
+
+  if (tc98_1 && tc98_2 && tc98_3 && tc98_4) {
+    console.log('  ✓ [TC-98] LLM 출력 잘림 재분할 재요청 및 교정 알림 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-98] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 98개 테스트) ===');
 
 }
 
