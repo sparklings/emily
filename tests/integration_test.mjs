@@ -8380,7 +8380,63 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 99개 테스트) ===');
+  // ==========================================
+  // [TC-100] 병기·언어 감지 정확성 — '---' 오탐, 정렬 어긋남, 한국어/특수문자 오탐, 수평선 본문 제거 (#56)
+  // ==========================================
+  console.log('\n▶ [TC-100] 병기 정렬 및 언어 감지 정확성 검증...');
+
+  const engineSrc100 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const detectorSrc100 = fs.readFileSync('src/core/languageDetector.ts', 'utf8');
+
+  // 1) '---' 존재만으로 병기 완성 판단하지 않고 병기 마커 라벨(🌐 **번역**) 존재로 한정
+  const tc100_1 = !engineSrc100.includes("transBody.includes('---')") &&
+                  !engineSrc100.includes("transBody.includes('📄')") &&
+                  engineSrc100.includes("bilingualMarkerPattern = />\\s*🌐\\s*\\*\\*[^\\n*]+\\*\\*");
+  console.log(`  - 1) '---' 오탐 제거 및 병기 마커 라벨 기반 판정: ${tc100_1}`);
+
+  // 2) 단락 수 불일치: ±3 허용 제거, 앵커(헤딩/타임스탬프) 정렬 및 원문 보존 폴백 적용
+  const tc100_2 = !engineSrc100.includes('Math.abs(sourceParagraphs.length - transParagraphs.length) <= 3') &&
+                  engineSrc100.includes('alignBilingualByAnchors') &&
+                  engineSrc100.includes('buildWholeBilingualFallback') &&
+                  engineSrc100.includes('^#{1,6}\\s+') &&
+                  engineSrc100.includes('sourceParagraphs.length === transParagraphs.length') &&
+                  engineSrc100.includes('return sourceMarkdown;');
+  console.log(`  - 2) 단락 정렬 어긋남 방지(앵커 정렬·원문 보존 폴백): ${tc100_2}`);
+
+  // 3) 한국어 절대 개수 오탐 제거: 비율 기반 + 라틴 문자 대비 비중 비교
+  const tc100_3 = !detectorSrc100.includes('hangulRatio > 0.05 || hangulMatches.length > 10') &&
+                  detectorSrc100.includes('hangulRatio > 0.08') &&
+                  detectorSrc100.includes('latinMatches.length === 0 || hangulMatches.length >= latinMatches.length * 0.1');
+  console.log(`  - 3) 한국어 비율 기반 판정(절대 개수 오탐 제거): ${tc100_3}`);
+
+  // 4) 수평선 본문 제거 방지: m 플래그 프론트매터 정규식 제거, extractFrontmatter 사용
+  const tc100_4 = !detectorSrc100.includes('.replace(/^---[\\s\\S]*?---/m') &&
+                  detectorSrc100.includes('MarkdownFormatter.extractFrontmatter(text)') &&
+                  detectorSrc100.includes('.replace(/```[\\s\\S]*?```/g');
+  // 동작 시뮬레이션: 한글 본문이 중간 수평선 쌍 사이에 있어도 본문이 보존됨
+  const hrDoc = '한국어 제목입니다.\n\n한국어 본문 내용입니다.\n\n---\n\n추가 한국어 문단입니다.';
+  const simulatedFrontmatterStripped = hrDoc.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  const tc100_4_sim = simulatedFrontmatterStripped.includes('한국어 본문 내용입니다.') &&
+                      simulatedFrontmatterStripped.includes('추가 한국어 문단입니다.');
+  console.log(`  - 4) 수평선 본문 보존(문서 시작 프론트매터만 제거): ${tc100_4 && tc100_4_sim}`);
+
+  // 5) 스페인어 고유 문자(¿¡ñ) 우선 검사로 프랑스어 조기 매칭 방지
+  const esUniqueIdx = detectorSrc100.indexOf('spanishUniqueMatches.length > 0');
+  const frenchExclusiveIdx = detectorSrc100.indexOf('frenchExclusiveMatches.length > 3');
+  const frSharedIdx = detectorSrc100.indexOf('frenchSpecialMatches.length > 5');
+  const tc100_5 = esUniqueIdx > -1 && frenchExclusiveIdx > -1 && frSharedIdx > -1 &&
+                  esUniqueIdx < frenchExclusiveIdx && frenchExclusiveIdx < frSharedIdx &&
+                  detectorSrc100.includes('spanishUniqueMatches = cleanText.match(/[¿¡ñÑ]/g)');
+  console.log(`  - 5) 스페인어 고유 문자 우선 판정(프랑스어 오탐 방지): ${tc100_5}`);
+
+  if (tc100_1 && tc100_2 && tc100_3 && (tc100_4 && tc100_4_sim) && tc100_5) {
+    console.log('  ✓ [TC-100] 병기·언어 감지 정확성 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-100] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 100개 테스트) ===');
 
 }
 

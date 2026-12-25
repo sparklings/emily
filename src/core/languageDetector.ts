@@ -1,4 +1,5 @@
 import { getTranslation } from '../i18n';
+import { MarkdownFormatter } from './markdownFormatter';
 
 /**
  * 마크다운 본문의 문자 집합 빈도수를 분석하여 출발 문서의 언어를 감지합니다.
@@ -16,9 +17,10 @@ export function detectDocumentLanguage(text: string, displayLang?: string): { co
     return isKo ? { code: 'ko', name: t.languages.ko } : { code: 'en', name: t.languages.en };
   }
 
-  // Strip markdown code blocks, URLs, and frontmatter to avoid false detection from code
-  const cleanText = text
-    .replace(/^---[\s\S]*?---/m, '')
+  // Strip markdown code blocks, URLs, and leading YAML frontmatter only.
+  // (중간 수평선 '---' 쌍 사이의 실제 본문이 삭제되지 않도록 문서 시작 프론트매터만 제거)
+  const { body } = MarkdownFormatter.extractFrontmatter(text);
+  const cleanText = body
     .replace(/```[\s\S]*?```/g, '')
     .replace(/`[^`]+`/g, '')
     .replace(/https?:\/\/\S+/g, '')
@@ -29,7 +31,10 @@ export function detectDocumentLanguage(text: string, displayLang?: string): { co
   const hiraganaKatakanaMatches = cleanText.match(/[\u3040-\u309F\u30A0-\u30FF]/g) || [];
   const hanziMatches = cleanText.match(/[\u4E00-\u9FFF]/g) || [];
   const cyrillicMatches = cleanText.match(/[\u0400-\u04FF]/g) || [];
+  const latinMatches = cleanText.match(/[A-Za-z]/g) || [];
   const germanSpecialMatches = cleanText.match(/[äöüßÄÖÜ]/g) || [];
+  const spanishUniqueMatches = cleanText.match(/[¿¡ñÑ]/g) || [];
+  const frenchExclusiveMatches = cleanText.match(/[èêëàâçîïôûùÈÊËÀÂÇÎÏÔÛÙ]/g) || [];
   const frenchSpecialMatches = cleanText.match(/[éèêëàâçîïôûùÉÈÊËÀÂÇÎÏÔÛÙ]/g) || [];
   const spanishSpecialMatches = cleanText.match(/[áéíóúñ¿¡ÁÉÍÓÚÑ]/g) || [];
 
@@ -40,7 +45,13 @@ export function detectDocumentLanguage(text: string, displayLang?: string): { co
   const hanziRatio = hanziMatches.length / totalLength;
   const cyrillicRatio = cyrillicMatches.length / totalLength;
 
-  if (hangulRatio > 0.05 || hangulMatches.length > 10) {
+  // 한국어 판정: 절대 개수가 아닌 비율 기반 + 라틴 문자 대비 한글 비중을 함께 확인
+  // (영어 문서에 한국어 단어·인명 11자만 인용된 경우 'ko' 오탐 방지)
+  if (
+    hangulRatio > 0.08 &&
+    hangulMatches.length >= 5 &&
+    (latinMatches.length === 0 || hangulMatches.length >= latinMatches.length * 0.1)
+  ) {
     return { code: 'ko', name: t.languages.ko };
   }
   if (jpRatio > 0.03 || hiraganaKatakanaMatches.length > 5) {
@@ -52,14 +63,22 @@ export function detectDocumentLanguage(text: string, displayLang?: string): { co
   if (cyrillicRatio > 0.05 || cyrillicMatches.length > 10) {
     return { code: 'ru', name: t.languages.ru };
   }
+  // 스페인어 고유 문자(¿¡ñ) 우선 검사: 프랑스어 공유 문자(é) 조기 매칭 방지
+  if (spanishUniqueMatches.length > 0) {
+    return { code: 'es', name: t.languages.es };
+  }
   if (germanSpecialMatches.length > 5) {
     return { code: 'de', name: t.languages.de };
   }
-  if (frenchSpecialMatches.length > 5) {
+  // 프랑스어 전용 문자를 공유 악센트 문자보다 먼저 검사
+  if (frenchExclusiveMatches.length > 3) {
     return { code: 'fr', name: t.languages.fr };
   }
   if (spanishSpecialMatches.length > 5) {
     return { code: 'es', name: t.languages.es };
+  }
+  if (frenchSpecialMatches.length > 5) {
+    return { code: 'fr', name: t.languages.fr };
   }
 
   // Default for Latin text: English

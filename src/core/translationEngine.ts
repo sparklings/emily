@@ -919,34 +919,131 @@ export class TranslationEngine {
     const { frontmatter, body: sourceBody } = MarkdownFormatter.extractFrontmatter(sourceMarkdown);
     const { body: transBody } = MarkdownFormatter.extractFrontmatter(translatedMarkdown);
 
-    // 이미 1:1 병기 형태로 도착한 경우 그대로 반환
-    if (transBody.includes('📄') || transBody.includes('---')) {
+    // 이미 1:1 병기 형태로 도착한 경우에만 그대로 반환:
+    // 수평선('---') 존재만으로 판단하지 않고 병기 마커 라벨(예: '🌐 **번역**')을 확인
+    const bilingualMarkerPattern = />\s*🌐\s*\*\*[^\n*]+\*\*\s*[:：]?/;
+    if (bilingualMarkerPattern.test(transBody)) {
       return frontmatter ? `${frontmatter}${transBody.trimStart()}` : transBody;
     }
 
     const sourceParagraphs = sourceBody.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
     const transParagraphs = transBody.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
 
-    // 단락 개수가 유사한 경우 1:1 짝지어 결합
-    if (sourceParagraphs.length > 0 && transParagraphs.length > 0 && Math.abs(sourceParagraphs.length - transParagraphs.length) <= 3) {
-      const paired: string[] = [];
-      const maxLen = Math.max(sourceParagraphs.length, transParagraphs.length);
-      for (let i = 0; i < maxLen; i++) {
-        const src = sourceParagraphs[i] || '';
-        const tr = transParagraphs[i] || '';
-        if (src && tr) {
-          paired.push(`${src}\n\n> 🌐 **${t.common.translationLabel}**:\n> ${tr.split('\n').join('\n> ')}`);
-        } else if (src) {
-          paired.push(src);
-        } else if (tr) {
-          paired.push(`> 🌐 **${t.common.translationLabel}**:\n> ${tr.split('\n').join('\n> ')}`);
-        }
+    if (sourceParagraphs.length > 0 && transParagraphs.length > 0) {
+      const label = t.common.translationLabel;
+
+      // 단락 수가 정확히 일치하는 경우에만 1:1 짝짓기
+      if (sourceParagraphs.length === transParagraphs.length) {
+        const pairedBody = this.pairBilingualParagraphs(sourceParagraphs, transParagraphs, label);
+        return frontmatter ? `${frontmatter}${pairedBody}` : pairedBody;
       }
-      const pairedBody = paired.join('\n\n');
-      return frontmatter ? `${frontmatter}${pairedBody}` : pairedBody;
+
+      // 단락 수 불일치: 헤딩/타임스탬프 앵커 기준으로 정렬 시도
+      const anchored = this.alignBilingualByAnchors(sourceParagraphs, transParagraphs, label);
+      if (anchored) {
+        const pairedBody = anchored.join('\n\n');
+        return frontmatter ? `${frontmatter}${pairedBody}` : pairedBody;
+      }
+
+      // 앵커 정렬 불가 시 잘못된 1:1 결합(한 칸 어긋남) 대신
+      // 전체 원문을 그대로 보존하고 번역 블록을 병기하는 폴백
+      const fallbackBody = this.buildWholeBilingualFallback(sourceParagraphs, transParagraphs, label);
+      return frontmatter ? `${frontmatter}${fallbackBody}` : fallbackBody;
+    }
+
+    // 번역문이 비어 원문 유실이 우려되면 원문을 그대로 보존
+    if (sourceParagraphs.length > 0 && transParagraphs.length === 0) {
+      return sourceMarkdown;
     }
 
     return translatedMarkdown;
+  }
+
+  private formatBilingualPair(src: string, tr: string, label: string): string {
+    return `${src}\n\n> 🌐 **${label}**:\n> ${tr.split('\n').join('\n> ')}`;
+  }
+
+  private formatBilingualTranslationOnly(tr: string, label: string): string {
+    return `> 🌐 **${label}**:\n> ${tr.split('\n').join('\n> ')}`;
+  }
+
+  private pairBilingualParagraphs(srcs: string[], trs: string[], label: string): string {
+    const paired: string[] = [];
+    const maxLen = Math.max(srcs.length, trs.length);
+    for (let i = 0; i < maxLen; i++) {
+      const src = srcs[i] || '';
+      const tr = trs[i] || '';
+      if (src && tr) {
+        paired.push(this.formatBilingualPair(src, tr, label));
+      } else if (src) {
+        paired.push(src);
+      } else if (tr) {
+        paired.push(this.formatBilingualTranslationOnly(tr, label));
+      }
+    }
+    return paired.join('\n\n');
+  }
+
+  /**
+   * 단락 수가 다른 경우 헤딩/타임스탬프 앵커의 종류·개수가 양쪽에서 일치할 때만
+   * 앵커 사이 구간을 정렬하여 짝짓습니다. 신뢰할 수 없으면 null을 반환합니다.
+   */
+  private alignBilingualByAnchors(sourceParagraphs: string[], transParagraphs: string[], label: string): string[] | null {
+    const getAnchorKind = (para: string): 'heading' | 'timestamp' | null => {
+      const firstLine = para.split('\n')[0]?.trim() || '';
+      if (/^#{1,6}\s+/.test(firstLine)) return 'heading';
+      if (/^(?:[-*+]\s+)?\[?\d{1,2}:\d{2}(?::\d{2})?\]?/.test(firstLine)) return 'timestamp';
+      return null;
+    };
+    const sourceKinds = sourceParagraphs.map(getAnchorKind);
+    const transKinds = transParagraphs.map(getAnchorKind);
+    const sourceAnchorIndices = sourceKinds.map((k, i) => (k ? i : -1)).filter(i => i >= 0);
+    const transAnchorIndices = transKinds.map((k, i) => (k ? i : -1)).filter(i => i >= 0);
+
+    if (sourceAnchorIndices.length === 0 || sourceAnchorIndices.length !== transAnchorIndices.length) {
+      return null;
+    }
+    for (let a = 0; a < sourceAnchorIndices.length; a++) {
+      if (sourceKinds[sourceAnchorIndices[a]] !== transKinds[transAnchorIndices[a]]) {
+        return null;
+      }
+    }
+
+    const blocks: string[] = [];
+    let sCursor = 0;
+    let tCursor = 0;
+    const emitSegment = (sEnd: number, tEnd: number) => {
+      const srcSeg = sourceParagraphs.slice(sCursor, sEnd);
+      const trSeg = transParagraphs.slice(tCursor, tEnd);
+      const minLen = Math.min(srcSeg.length, trSeg.length);
+      for (let i = 0; i < minLen; i++) {
+        blocks.push(this.formatBilingualPair(srcSeg[i], trSeg[i], label));
+      }
+      for (let i = minLen; i < srcSeg.length; i++) {
+        blocks.push(srcSeg[i]);
+      }
+      for (let i = minLen; i < trSeg.length; i++) {
+        blocks.push(this.formatBilingualTranslationOnly(trSeg[i], label));
+      }
+    };
+
+    for (let a = 0; a < sourceAnchorIndices.length; a++) {
+      const sAnchor = sourceAnchorIndices[a];
+      const tAnchor = transAnchorIndices[a];
+      emitSegment(sAnchor, tAnchor);
+      blocks.push(this.formatBilingualPair(sourceParagraphs[sAnchor], transParagraphs[tAnchor], label));
+      sCursor = sAnchor + 1;
+      tCursor = tAnchor + 1;
+    }
+    emitSegment(sourceParagraphs.length, transParagraphs.length);
+    return blocks;
+  }
+
+  private buildWholeBilingualFallback(sourceParagraphs: string[], transParagraphs: string[], label: string): string {
+    const sourceText = sourceParagraphs.join('\n\n');
+    const translationText = transParagraphs.join('\n\n');
+    const quotedTranslation = translationText.split('\n').map(line => (line.trim() ? `> ${line}` : '>')).join('\n');
+    return `${sourceText}\n\n> 🌐 **${label}**:\n${quotedTranslation}`;
   }
 
   /**

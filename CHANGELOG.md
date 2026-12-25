@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Bilingual Formatting & Language Detection Accuracy (#56)**:
+  * Bilingual completion detection no longer treats any `---` horizontal rule as an already-formatted bilingual document; it now checks for the actual bilingual marker label (`🌐 **번역**`).
+  * Paragraph pairing is only done 1:1 when paragraph counts match exactly. On mismatch, headings/timestamps are used as anchors to align sections; if alignment is unreliable, the whole source document is preserved and the translation is appended as a blockquote instead of risking shifted pairs or lost source text.
+  * Korean detection now uses Hangul ratio plus comparison against Latin character count instead of a fixed 11-character threshold, preventing English documents quoting Korean words from being misdetected as Korean.
+  * Language detection strips only leading YAML frontmatter via `MarkdownFormatter.extractFrontmatter`, so content between mid-document `---` horizontal rules is no longer removed.
+  * Spanish-unique characters (`¿¡ñ`) are checked first, and French-exclusive accents are checked before shared accented vowels, reducing French/Spanish misdetection.
+  * Added `[TC-100]` integration test (100 tests).
+
 * **Markdown Invariant Violations — Chunk-Boundary Masking Bypass and Code-Fence Unwrap False Positives (#52)**:
   * `splitIntoSmartChunks` now tracks opening/closing balance of fenced code blocks (` ``` ` / `~~~`), block math (`$$...$$`), Obsidian comments (`%%...%%`), and callouts/quotes (`>`) via atomic block extraction, so chunks are never split inside protection blocks (preventing masked code/math/comments from leaking to the LLM untranslated or damaged at boundaries).
   * Oversized protected blocks are kept intact as a single chunk instead of being force-split, preserving Markdown invariants.
@@ -54,7 +62,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Fixed self-healing retry metadata mismatch: when a retried chunk response fails quality validation and is not adopted, the originally adopted response's model/telemetry metadata is restored instead of leaking the rejected retry's metadata.
   * Fixed progress reporting for (defensive) empty chunk skipping so the `[current/total]` progress counter only increments for actually processed chunks.
   * Fixed the proofreading category whitelist filter being skipped when no category was selected and no custom instruction existed — filtering now always applies (except with custom instructions), preventing unvalidated LLM suggestions from passing through.
-  * Clarified the `restoreTimestampTokenNewlines()` branch comment that incorrectly implied it detects pre-existing `\n\n` before a timestamp token (the regex cannot match across `\n\n`, so such lines are naturally preserved).
+  * Clarified the `restoreTimestampTokenNewlines()` branch comment that incorrectly implied it detects pre-existing `
+
+` before a timestamp token (the regex cannot match across `
+
+`, so such lines are naturally preserved).
   * Added `[TC-93]` integration test covering the suffix token matching, zh-tw ordering, language-code whitelist, retry metadata restore, progress counter, and proofread filter edge (93/93 tests passing).
 
 ### Added
@@ -125,11 +137,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **Flexible Whitespace Matching for Bold Timestamp Delimiters (#27)**:
   * Updated `MarkdownFormatter.preserveTimestampLineBreaks()` to match optional whitespace (`\s*`) between timestamp cores (`**0:26**`, `0:26`, `[00:26]`) and delimiters (`·`, `:`, `-`), ensuring line-break restoration succeeds even after `fixEastAsianBoldSpacing()` strips spaces before `·`.
 * **Reading View Paragraph Separation for Preserved Timestamps (#26)**:
-  * Enhanced `TranslationEngine.restoreTimestampTokenNewlines()` and `MarkdownFormatter.preserveTimestampLineBreaks()` to guarantee `\n\n` before non-bullet line-start timestamps (and `\n` before bulleted timestamps) when `Strip timestamps` is OFF, preventing Obsidian Reading View from collapsing single-newline transcript lines into a single paragraph.
+  * Enhanced `TranslationEngine.restoreTimestampTokenNewlines()` and `MarkdownFormatter.preserveTimestampLineBreaks()` to guarantee `
+
+` before non-bullet line-start timestamps (and `
+` before bulleted timestamps) when `Strip timestamps` is OFF, preventing Obsidian Reading View from collapsing single-newline transcript lines into a single paragraph.
 * **Floating Navigator Bottom Clearance (#25)**:
   * Increased `.emily-sidebar-navigator` `bottom` offset from `16px` to `48px` in `styles.css` so the floating navigation buttons no longer overlap Obsidian's bottom status bar.
 * **Deterministic Line-Break Preservation When `Strip timestamps` Is OFF (#24)**:
-  * Fixed `splitIntoSmartChunks` collapsing multi-line transcript paragraphs into spaces when splitting chunks over `maxChunkLength`, preserving original `\n` line breaks.
+  * Fixed `splitIntoSmartChunks` collapsing multi-line transcript paragraphs into spaces when splitting chunks over `maxChunkLength`, preserving original `
+` line breaks.
   * Added deterministic line-break restoration before `__EMILY_TIMESTAMP_N__` placeholders and `MarkdownFormatter.preserveTimestampLineBreaks()` post-processing so timestamps originally at line starts are never merged into preceding sentences when `Strip timestamps` is OFF.
 
 ### Removed
@@ -221,7 +237,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 * **Community Plugin Review Compliance**:
-  * Removed unnecessary escape character `\)` in regex character class (`[^)\n]+`) in `MarkdownFormatter.extractVideoEmbeds`.
+  * Removed unnecessary escape character `\)` in regex character class (`[^)
+]+`) in `MarkdownFormatter.extractVideoEmbeds`.
   * Completely eliminated all 8 occurrences of `!important` in `styles.css` using mutually exclusive specificity selectors.
   * Overhauled `README.md` into comprehensive, professional English to comply with the Obsidian Community Plugin Directory English text requirements.
 
