@@ -498,28 +498,31 @@ export class EmilySettingTab extends PluginSettingTab {
           void (async () => {
             probePortBtn.disabled = true;
             probePortBtn.setText(t.settings.portProbeTesting);
-            const targetUrl = this.plugin.settings.apiBaseUrl;
-            const candidatePorts = getCandidatePorts(this.plugin.settings, targetUrl);
-            const sysContext = getSystemContext();
-            const probed = await this.plugin.getLLMClient().probeWorkingPort(candidatePorts, sysContext.languageName, sysContext.timePeriod);
-            if (probed) {
-              new Notice(t.settings.portProbeFoundNotice.replace('{port}', String(probed.workingPort)));
-              const applyPortBtn = portBox.createEl('button', {
-                text: `✓ ${t.settings.applyProbedPortBtn.replace('{port}', String(probed.workingPort))}`,
-                cls: 'emily-btn-cta'
-              });
-              applyPortBtn.addEventListener('click', () => {
-                void (async () => {
-                  await this.saveProbeToCurrentProfile({ url: String(probed.workingPort) });
-                  new Notice(`포트 ${probed.workingPort}가 현재 기기 프로필에 저장되었습니다.`);
-                  this.renderSettings(this.containerEl);
-                })();
-              });
-            } else {
-              new Notice(t.settings.portProbeNotFoundNotice);
+            try {
+              const targetUrl = this.plugin.settings.apiBaseUrl;
+              const candidatePorts = getCandidatePorts(this.plugin.settings, targetUrl);
+              const sysContext = getSystemContext();
+              const probed = await this.plugin.getLLMClient().probeWorkingPort(candidatePorts, sysContext.languageName, sysContext.timePeriod);
+              if (probed) {
+                new Notice(t.settings.portProbeFoundNotice.replace('{port}', String(probed.workingPort)));
+                const applyPortBtn = portBox.createEl('button', {
+                  text: `✓ ${t.settings.applyProbedPortBtn.replace('{port}', String(probed.workingPort))}`,
+                  cls: 'emily-btn-cta'
+                });
+                applyPortBtn.addEventListener('click', () => {
+                  void (async () => {
+                    await this.saveProbeToCurrentProfile({ url: String(probed.workingPort) });
+                    new Notice(`포트 ${probed.workingPort}가 현재 기기 프로필에 저장되었습니다.`);
+                    this.renderSettings(this.containerEl);
+                  })();
+                });
+              } else {
+                new Notice(t.settings.portProbeNotFoundNotice);
+              }
+            } finally {
+              probePortBtn.disabled = false;
+              probePortBtn.setText(`🔍 ${t.settings.portProbeBtn}`);
             }
-            probePortBtn.disabled = false;
-            probePortBtn.setText(`🔍 ${t.settings.portProbeBtn}`);
           })();
         });
       }
@@ -537,36 +540,39 @@ export class EmilySettingTab extends PluginSettingTab {
           void (async () => {
             probeBtn.disabled = true;
             probeBtn.setText(t.settings.autoProbeTesting);
-            const candidates = getCandidateKeys(this.plugin.settings);
-            const sysContext = getSystemContext();
-            const probed = await this.plugin.getLLMClient().probeWorkingKey(candidates.map((c) => c.key), sysContext.languageName, sysContext.timePeriod);
-            if (probed) {
-              const matchedCandidate = candidates.find((c) => c.key === probed.workingKey);
-              const label = matchedCandidate ? matchedCandidate.label : '';
-              new Notice(t.settings.autoProbeFoundNotice.replace('{label}', label));
-              const applyBtn = probeBox.createEl('button', {
-                text: `✓ ${t.settings.applyProbedKeyBtn}`,
-                cls: 'emily-btn-cta'
-              });
-              applyBtn.addEventListener('click', () => {
-                void (async () => {
-                  if (matchedCandidate && matchedCandidate.profileId) {
-                    setActiveProfileId(matchedCandidate.profileId, this.plugin.settings);
-                    await this.plugin.saveSettings();
-                    this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
-                    new Notice(t.settings.appliedToCurrentMachineNotice.replace('{name}', matchedCandidate.label));
-                  } else {
-                    await this.saveProbeToCurrentProfile({ apiKey: probed.workingKey });
-                    new Notice('발견된 API 키가 현재 기기 프로필에 저장되었습니다.');
-                  }
-                  this.renderSettings(this.containerEl);
-                })();
-              });
-            } else {
-              new Notice(t.settings.autoProbeNotFoundNotice);
+            try {
+              const candidates = getCandidateKeys(this.plugin.settings);
+              const sysContext = getSystemContext();
+              const probed = await this.plugin.getLLMClient().probeWorkingKey(candidates.map((c) => c.key), sysContext.languageName, sysContext.timePeriod);
+              if (probed) {
+                const matchedCandidate = candidates.find((c) => c.key === probed.workingKey);
+                const label = matchedCandidate ? matchedCandidate.label : '';
+                new Notice(t.settings.autoProbeFoundNotice.replace('{label}', label));
+                const applyBtn = probeBox.createEl('button', {
+                  text: `✓ ${t.settings.applyProbedKeyBtn}`,
+                  cls: 'emily-btn-cta'
+                });
+                applyBtn.addEventListener('click', () => {
+                  void (async () => {
+                    if (matchedCandidate && matchedCandidate.profileId) {
+                      setActiveProfileId(matchedCandidate.profileId, this.plugin.settings);
+                      await this.plugin.saveSettings();
+                      this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
+                      new Notice(t.settings.appliedToCurrentMachineNotice.replace('{name}', matchedCandidate.label));
+                    } else {
+                      await this.saveProbeToCurrentProfile({ apiKey: probed.workingKey });
+                      new Notice('발견된 API 키가 현재 기기 프로필에 저장되었습니다.');
+                    }
+                    this.renderSettings(this.containerEl);
+                  })();
+                });
+              } else {
+                new Notice(t.settings.autoProbeNotFoundNotice);
+              }
+            } finally {
+              probeBtn.disabled = false;
+              probeBtn.setText(`🔄 ${t.settings.autoProbeBtn}`);
             }
-            probeBtn.disabled = false;
-            probeBtn.setText(`🔄 ${t.settings.autoProbeBtn}`);
           })();
         });
       }
@@ -728,6 +734,7 @@ export class EmilySettingTab extends PluginSettingTab {
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       void (async () => {
+        new Notice(t.settings.deleteProviderBtn + ' 이 프로바이더를 삭제하시겠습니까?');
         this.plugin.settings.providers = (this.plugin.settings.providers || []).filter((p) => p.id !== prov.id);
         this.expandedProviderIds.delete(prov.id);
 
