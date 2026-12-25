@@ -480,7 +480,7 @@ export class EmilySettingTab extends PluginSettingTab {
       const failBadge = badgeRow.createSpan({ cls: 'emily-badge is-warning' });
       failBadge.setText(`✗ ${t.settings.sayHelloFailed}`);
       const errBox = container.createDiv({ cls: 'emily-test-err-box' });
-      errBox.setText(result.error || 'Connection failed');
+      errBox.setText((result.error || '').replace(/\?key=[^&\s]+/gi, '?key=***MASKED***') || 'Connection failed');
 
       const errLower = (result.error || '').toLowerCase();
       const isConnRefused = errLower.includes('refused') || errLower.includes('failed to fetch') || errLower.includes('connect') || errLower.includes('network');
@@ -542,7 +542,7 @@ export class EmilySettingTab extends PluginSettingTab {
             const probed = await this.plugin.getLLMClient().probeWorkingKey(candidates.map((c) => c.key), sysContext.languageName, sysContext.timePeriod);
             if (probed) {
               const matchedCandidate = candidates.find((c) => c.key === probed.workingKey);
-              const label = matchedCandidate ? matchedCandidate.label : (probed.workingKey.slice(0, 8) + '...');
+              const label = matchedCandidate ? matchedCandidate.label : '';
               new Notice(t.settings.autoProbeFoundNotice.replace('{label}', label));
               const applyBtn = probeBox.createEl('button', {
                 text: `✓ ${t.settings.applyProbedKeyBtn}`,
@@ -811,7 +811,7 @@ export class EmilySettingTab extends PluginSettingTab {
             if (res.success) {
               new Notice(t.settings.connectivitySuccessNotice.replace('{name}', prov.name).replace('{latency}', String(res.latencyMs)));
             } else {
-              new Notice(`${t.settings.connectivityFailedNotice}${res.error}`);
+              new Notice(`${t.settings.connectivityFailedNotice}${((res.error || '').replace(/\?key=[^&\s]+/gi, '?key=***MASKED***'))}`);
             }
           } catch (err: unknown) {
             const errMsg = err instanceof Error ? err.message : String(err);

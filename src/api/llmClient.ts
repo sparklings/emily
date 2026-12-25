@@ -392,7 +392,7 @@ export class LLMProxyClient {
         keySource: effectiveKeySource,
         urlSource: effectiveUrlSource,
         profileName: effectiveProfile,
-        testedKey: effectiveKey,
+        testedKey: effectiveKey ? (effectiveKey.length <= 6 ? '...' : effectiveKey.substring(0, 2) + '...' + effectiveKey.substring(effectiveKey.length - 2)) : '',
         testedUrl: effectiveUrl,
         isLocalhost: isLocal
       };
@@ -407,7 +407,7 @@ export class LLMProxyClient {
         keySource: effectiveKeySource,
         urlSource: effectiveUrlSource,
         profileName: effectiveProfile,
-        testedKey: effectiveKey,
+        testedKey: effectiveKey ? (effectiveKey.length <= 6 ? '...' : effectiveKey.substring(0, 2) + '...' + effectiveKey.substring(effectiveKey.length - 2)) : '',
         testedUrl: effectiveUrl,
         isLocalhost: isLocal
       };
