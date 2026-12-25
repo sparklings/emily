@@ -73,12 +73,62 @@ const context = await esbuild.context({
 function copyToVaults() {
 	const userProfile = process.env.USERPROFILE || '';
 	const customVault = process.env.OBSIDIAN_VAULT_PATH;
-	
-	// 엄격한 배포 안전 가드: ObsidianVaults 배포 절대 금지 (PluginVaults / PlugVaults 전용)
+
+	// 엄격한 배포 안전 가드: ObsidianVaults 배포 절대 금지 (PlugVaults 전용)
 	const forbiddenVaultPattern = /ObsidianVaults/i;
 
+	// 이 플러그인의 manifest.json id
+	const TARGET_PLUGIN_ID = 'assistant-emily';
+
+	/**
+	 * 지정된 디렉터리가 이 플러그인 전용 볼트인지 확인 (manifest.json id 일치).
+	 */
+	function isAssistantEmilyPluginDir(destDir) {
+		const manifestPath = path.join(destDir, 'manifest.json');
+		if (!fs.existsSync(manifestPath)) return false;
+		try {
+			const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+			return manifest.id === TARGET_PLUGIN_ID;
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * 번들을 대상 디렉터리에 복사.
+	 */
+	function deployTo(destDir) {
+		if (!fs.existsSync(destDir)) {
+			console.log(`[Deploy SKIP] 대상 경로 없음: ${destDir}`);
+			return;
+		}
+		try {
+			fs.copyFileSync('main.js', path.join(destDir, 'main.js'));
+			if (fs.existsSync('manifest.json')) {
+				fs.copyFileSync('manifest.json', path.join(destDir, 'manifest.json'));
+			}
+			if (fs.existsSync('styles.css')) {
+				fs.copyFileSync('styles.css', path.join(destDir, 'styles.css'));
+			}
+			console.log(`[Deploy] Successfully synced bundle to: ${destDir}`);
+		} catch (err) {
+			console.error(`[Deploy Error] Failed to sync to ${destDir}:`, err);
+		}
+	}
+
+	if (customVault) {
+		// OBSIDIAN_VAULT_PATH 지정 시: 그 경로 하나만 배포 (forbidden 패턴 차단)
+		const resolved = path.resolve(customVault);
+		if (forbiddenVaultPattern.test(resolved)) {
+			console.error(`[Deploy BLOCKED] FORBIDDEN TARGET: ${resolved} (ObsidianVaults 배포는 엄격히 금지되어 있습니다)`);
+			return;
+		}
+		deployTo(resolved);
+		return;
+	}
+
+	// 지정 경로 없음: fallback 후보 중 이 플러그인 전용 디렉터리만 배포
 	const candidateVaults = [
-		...(customVault ? [customVault] : []),
 		path.join(userProfile, 'OneDrive', 'PlugVaults', '.obsidian', 'plugins', 'assistant-emily'),
 		path.join(userProfile, 'OneDrive', 'PlugVaults', '.obsidian', 'plugins', 'obsidian-assistant-emily'),
 		path.join(userProfile, 'OneDrive', 'PluginVaults', '.obsidian', 'plugins', 'assistant-emily'),
@@ -87,31 +137,19 @@ function copyToVaults() {
 		path.join(userProfile, 'PluginVaults', '.obsidian', 'plugins', 'assistant-emily')
 	];
 
-	// 중복 경로 제거 및 ObsidianVaults 원천 차단 필터링
-	const uniqueDestDirs = [...new Set(candidateVaults.map(p => path.resolve(p)))]
-		.filter(destDir => {
-			if (forbiddenVaultPattern.test(destDir)) {
-				console.error(`[Deploy BLOCKED] FORBIDDEN TARGET: ${destDir} (ObsidianVaults 배포는 엄격히 금지되어 있습니다)`);
-				return false;
-			}
-			return true;
-		});
+	const uniqueDestDirs = [...new Set(candidateVaults.map(p => path.resolve(p)))];
 
 	for (const destDir of uniqueDestDirs) {
-		if (fs.existsSync(destDir)) {
-			try {
-				fs.copyFileSync('main.js', path.join(destDir, 'main.js'));
-				if (fs.existsSync('manifest.json')) {
-					fs.copyFileSync('manifest.json', path.join(destDir, 'manifest.json'));
-				}
-				if (fs.existsSync('styles.css')) {
-					fs.copyFileSync('styles.css', path.join(destDir, 'styles.css'));
-				}
-				console.log(`[Deploy] Successfully synced bundle to: ${destDir}`);
-			} catch (err) {
-				console.error(`[Deploy Error] Failed to sync to ${destDir}:`, err);
-			}
+		if (forbiddenVaultPattern.test(destDir)) {
+			console.error(`[Deploy BLOCKED] FORBIDDEN TARGET: ${destDir} (ObsidianVaults 배포는 엄격히 금지되어 있습니다)`);
+			continue;
 		}
+		// 이 플러그인 전용 디렉터리인지 manifest id로 검증 후 복사
+		if (!isAssistantEmilyPluginDir(destDir)) {
+			console.log(`[Deploy SKIP] plugin id 불일치 또는 미존재: ${destDir}`);
+			continue;
+		}
+		deployTo(destDir);
 	}
 }
 
