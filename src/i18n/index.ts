@@ -112,8 +112,9 @@ export function normalizeLanguageCode(lang: string): string {
   if (l.includes('한국') || l === 'ko' || l.includes('korean')) return 'ko';
   if (l.includes('영') || l === 'en' || l.includes('english')) return 'en';
   if (l.includes('일본') || l === 'ja' || l.includes('japanese')) return 'ja';
+  // 번체/traditional 판별을 간체/chinese보다 앞으로 (zh-tw 우선, 'Chinese (Traditional)' 등 괄호 내부 처리)
+  if (l.includes('번체') || l === 'zh-tw' || l.includes('traditional')) return 'zh-tw';
   if (l.includes('간체') || l === 'zh-cn' || l === 'zh' || l.includes('chinese')) return 'zh';
-  if (l.includes('번체') || l === 'zh-tw') return 'zh-tw';
   if (l.includes('독일') || l === 'de' || l.includes('german')) return 'de';
   if (l.includes('프랑스') || l === 'fr' || l.includes('french')) return 'fr';
   if (l.includes('스페인') || l === 'es' || l.includes('spanish')) return 'es';

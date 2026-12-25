@@ -25,13 +25,21 @@ export function getSystemContext(): SystemContext {
   }
 
   const locale = typeof navigator !== 'undefined' ? navigator.language : 'ko-KR';
-  let languageName = 'Korean';
-  if (locale.startsWith('en')) {
-    languageName = 'English';
+  let languageName = 'English';
+  if (locale.startsWith('ko')) {
+    languageName = 'Korean';
   } else if (locale.startsWith('ja')) {
     languageName = 'Japanese';
   } else if (locale.startsWith('zh')) {
     languageName = 'Chinese';
+  } else if (locale.startsWith('de')) {
+    languageName = 'German';
+  } else if (locale.startsWith('fr')) {
+    languageName = 'French';
+  } else if (locale.startsWith('es')) {
+    languageName = 'Spanish';
+  } else if (locale.startsWith('ru')) {
+    languageName = 'Russian';
   }
 
   return {
