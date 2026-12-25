@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Result Application Consistency — User Edit Loss Prevention (#41)**:
+  * Added a pure editor-range resolver (`src/utils/editorRangeResolver.ts`) that verifies coordinates captured before LLM execution still match the original text at apply time, falls back to text-search-based coordinate re-location (choosing the occurrence closest to the captured position), and returns `null` when the original text cannot be found.
+  * Proofread diff modal: stale-coordinate overwriting removed — when the captured selection range no longer matches (user edited the document while the LLM was running), the apply now warns and aborts instead of silently clobbering user edits with `replaceRange` at outdated coordinates.
+  * Selection translation (overwrite/append): the selection's `from`/`to` coordinates are captured before the pipeline runs and applied via `replaceRange` with range verification/re-location, instead of `replaceSelection` on whatever happens to be selected at completion time (previously, selecting other text while waiting replaced unrelated content or inserted the translation at the wrong position).
+  * Proofread diff modal: unified the approved-item condition (`approved !== false`) with the checkbox display logic (`approved ?? true`) so checked items are no longer silently skipped by "Apply Selected" when `approved` is `undefined`.
+  * Added `[TC-94]` integration test covering the range resolver, conflict-abort warnings, `replaceRange` conversion, and approved-condition unification (94/94 tests passing).
+
 * **Translation Engine Minor Defect Bundle (#57)**:
   * Fixed `getLanguageSuffix()` false-positive file extensions by replacing substring checks (`chinese` → `es`, `french` → `en`, `portuguese` → `es`) with word-boundary exact token matching, and reordered `zh-tw` detection before `zh` so Traditional Chinese files no longer get the `zh` (Simplified) suffix.
   * Hardened `normalizeLanguageCode()` in `languageDetector.ts` with a whitelist normalization: locale variants (`zh-cn`/`zh-tw`) unify to `zh`, and unsupported codes (e.g. `pt`) now return an empty string so `isSameLanguage()` no longer false-positives distinct languages as identical.

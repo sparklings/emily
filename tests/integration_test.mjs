@@ -8097,7 +8097,54 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 93개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-94] 결과 적용 정합성 — 적용 시점 좌표 검증·재탐색, replaceRange 전환, approved 조건 통일 (#41)
+  // ==========================================
+  console.log('\n▶ [TC-94] 결과 적용 정합성(좌표 검증·재탐색·replaceRange 전환·approved 통일) 검증...');
+
+  const sidebarSrc94 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const modalSrc94 = fs.readFileSync('src/views/proofreadDiffModal.ts', 'utf8');
+  const resolverSrc94 = fs.readFileSync('src/utils/editorRangeResolver.ts', 'utf8');
+
+  // 1) 좌표 해석 유틸 도입: 좌표 검증 실패 시 텍스트 검색 재탐색, 실패 시 null 반환
+  const tc94_1 = resolverSrc94.includes('export function resolveEditorRange') &&
+                 resolverSrc94.includes('export function buildSelectionRange') &&
+                 resolverSrc94.includes('export function posToOffset') &&
+                 resolverSrc94.includes('return null;');
+  console.log(`  - 1) 적용 시점 좌표 해석 유틸(검증→재탐색→실패 시 null) 도입: ${tc94_1}`);
+
+  // 2) 교열 모달: getRange 무음 폴백 제거, resolveEditorRange 검증 후 적용, 실패 시 Notice 후 중단
+  const tc94_2 = modalSrc94.includes('const resolved = resolveEditorRange(this.editor.getValue(), this.selectionRange);') &&
+                 modalSrc94.includes('new Notice(t.diffModal.rangeConflictNotice, 5000);') &&
+                 !modalSrc94.includes('targetText = this.selectionRange.originalText;\n      }') &&
+                 !/let targetText = this\.editor\.getRange/.test(modalSrc94);
+  console.log(`  - 2) 교열 적용 좌표 파기 제거(검증 실패 시 경고 후 중단): ${tc94_2}`);
+
+  // 3) 교열 모달: approved 조건 통일 — 체크박스 표시(undefined→승인)와 적용 조건 일치
+  const tc94_3 = (modalSrc94.match(/if \(all \|\| item\.approved !== false\)/g) || []).length === 2 &&
+                 !modalSrc94.includes('if (all || item.approved)');
+  console.log(`  - 3) 교열 승인 조건 통일(approved !== false, 체크박스 표시와 일치): ${tc94_3}`);
+
+  // 4) 선택 번역: 시작 시점 좌표 캡처 및 replaceRange 전환, 실행 중 replaceSelection 제거
+  const tc94_4 = sidebarSrc94.includes('const translateSelectionRange: ProofreadSelectionRange | undefined') &&
+                 sidebarSrc94.includes('buildSelectionRange(editor.getCursor(\'anchor\'), editor.getCursor(\'head\'))') &&
+                 !sidebarSrc94.includes('editor.replaceSelection(`${cleanSelected}\\n\\n${cleanTranslated}`)') &&
+                 !sidebarSrc94.includes('editor.replaceSelection(transResult.result.translatedMarkdown.trim())');
+  console.log(`  - 4) 선택 번역 시작 시점 좌표 캡처 및 replaceRange 전환: ${tc94_4}`);
+
+  // 5) 선택 번역: 적용 시점 좌표 검증 실패 시 경고 후 중단(사용자 편집 보호)
+  const tc94_5 = (sidebarSrc94.match(/resolveEditorRange\(editor\.getValue\(\), translateSelectionRange\)/g) || []).length === 2 &&
+                 (sidebarSrc94.match(/new Notice\(t\.sidebar\.selectionConflictNotice, 5000\);/g) || []).length === 2;
+  console.log(`  - 5) 선택 번역 적용 시점 검증 실패 시 경고 후 중단: ${tc94_5}`);
+
+  if (tc94_1 && tc94_2 && tc94_3 && tc94_4 && tc94_5) {
+    console.log('  ✓ [TC-94] 결과 적용 정합성(좌표 검증·재탐색·replaceRange 전환·approved 통일) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-94] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 94개 테스트 전원 통과) ===');
 
 }
 

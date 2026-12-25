@@ -3,6 +3,7 @@ import type EmilyPlugin from '../main';
 import { EMILY_VIEW_TYPE } from '../constants';
 import { getTranslation, getDefaultTargetLanguageName, getSourceLanguages, getSupportedLanguages, getLocalizedLanguageName, normalizeLanguageCode } from '../i18n';
 import { ProofreadOptions, ProofreadDiffItem, ProofreadSelectionRange } from '../types/proofread';
+import { buildSelectionRange, resolveEditorRange } from '../utils/editorRangeResolver';
 import {
   TranslationOptions,
   TranslationTone,
@@ -1294,6 +1295,15 @@ export class EmilySidebarView extends ItemView {
         const isSelectionScope = this.translationOptions.scope === 'selection';
         const selectedText = isSelectionScope ? editor.getSelection() : '';
 
+        // (#41) LLM 실행 전 선택 영역 좌표를 캡처: 완료 후 현재 selection이 아닌
+        // 시작 시점 좌표로 교체하고, 적용 시점에 원본 텍스트 일치를 재검증한다.
+        const translateSelectionRange: ProofreadSelectionRange | undefined = isSelectionScope && selectedText
+          ? {
+              ...buildSelectionRange(editor.getCursor('anchor'), editor.getCursor('head')),
+              originalText: selectedText
+            }
+          : undefined;
+
         if (isSelectionScope && (!selectedText || !selectedText.trim())) {
           stopPipelineTimer();
           new Notice(t.sidebar.selectTextToTranslateNotice);
@@ -1389,15 +1399,34 @@ export class EmilySidebarView extends ItemView {
           if (isSelectionScope) {
             const cleanSelected = selectedText.trimEnd();
             const cleanTranslated = transResult.result.translatedMarkdown.trim();
-            editor.replaceSelection(`${cleanSelected}\n\n${cleanTranslated}`);
-            syncDesc = isSameLangEdit ? t.sidebar.syncAppendEditDone : t.sidebar.syncAppendTransDone;
+            // (#41) 시작 시점 좌표 검증 후 교체: 실행 중 선택이 다른 곳으로
+            // 옮겨졌어도 원본 텍스트 위치를 재탐색해 적용하고, 원본을 찾지
+            // 못하면 경고 후 적용을 중단한다.
+            const resolved = translateSelectionRange
+              ? resolveEditorRange(editor.getValue(), translateSelectionRange)
+              : null;
+            if (resolved) {
+              editor.replaceRange(`${cleanSelected}\n\n${cleanTranslated}`, resolved.from, resolved.to);
+              syncDesc = isSameLangEdit ? t.sidebar.syncAppendEditDone : t.sidebar.syncAppendTransDone;
+            } else {
+              syncDesc = t.sidebar.selectionConflictDesc;
+              new Notice(t.sidebar.selectionConflictNotice, 5000);
+            }
           } else {
             syncDesc = isSameLangEdit ? t.sidebar.syncAppendDocEditDone : t.sidebar.syncAppendDocTransDone;
           }
         } else {
           if (isSelectionScope) {
-            editor.replaceSelection(transResult.result.translatedMarkdown.trim());
-            syncDesc = isSameLangEdit ? t.sidebar.syncReplaceEditDone : t.sidebar.syncReplaceTransDone;
+            const resolved = translateSelectionRange
+              ? resolveEditorRange(editor.getValue(), translateSelectionRange)
+              : null;
+            if (resolved) {
+              editor.replaceRange(transResult.result.translatedMarkdown.trim(), resolved.from, resolved.to);
+              syncDesc = isSameLangEdit ? t.sidebar.syncReplaceEditDone : t.sidebar.syncReplaceTransDone;
+            } else {
+              syncDesc = t.sidebar.selectionConflictDesc;
+              new Notice(t.sidebar.selectionConflictNotice, 5000);
+            }
           }
         }
 

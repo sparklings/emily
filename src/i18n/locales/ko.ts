@@ -471,7 +471,9 @@ export const ko: TranslationStrings = {
     scopeAllBadge: '전체 문서',
     scopeSelectionTooltip: '마우스로 선택한 영역에 대해서만 교열/번역이 실행됩니다.',
     scopeAllTooltip: '선택된 영역이 없으므로 문서 전체에 대해 실행됩니다.',
-    opProofRunningSelectionDesc: '선택 영역({count}자) AI 교열 분석 및 개선 제안 연산 중...'
+    opProofRunningSelectionDesc: '선택 영역({count}자) AI 교열 분석 및 개선 제안 연산 중...',
+    selectionConflictNotice: 'Assistant Emily: 실행 중 문서가 변경되어 번역 결과를 적용할 수 없습니다. 원본 텍스트를 찾을 수 없어 사용자 편집을 보호했습니다.',
+    selectionConflictDesc: '실행 중 문서 변경으로 인해 결과 적용이 중단되었습니다(사용자 편집 보호).'
   },
   diffModal: {
     title: 'Emily 교열 검사 결과',
@@ -489,7 +491,8 @@ export const ko: TranslationStrings = {
     boldOriginal: '마크다운 굵은 글씨 및 조사 공백 불일치',
     boldReplacement: '올바른 굵은 글씨 서식 및 조사 결합',
     boldExplanation: '조사 결합 규칙에 맞추어 굵은 글씨 서식 내외 공백을 정합화했습니다.',
-    toneCategory: '문체·어미'
+    toneCategory: '문체·어미',
+    rangeConflictNotice: 'Assistant Emily: 실행 중 선택 영역이 변경되어 교정 내용을 적용할 수 없습니다. 원본 텍스트를 찾을 수 없어 적용을 중단했습니다. 교열을 다시 실행해 주세요.'
   },
   transDiffModal: {
     reviewEditTitle: '편집 결과 검토',

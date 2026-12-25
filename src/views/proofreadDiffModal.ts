@@ -1,5 +1,6 @@
 import { App, Editor, Modal, Notice } from 'obsidian';
 import { ProofreadDiffItem, ProofreadSelectionRange } from '../types/proofread';
+import { resolveEditorRange } from '../utils/editorRangeResolver';
 import { MarkdownFormatStripOptions } from '../types/translation';
 import { getTranslation } from '../i18n';
 import { MarkdownFormatter } from '../core/markdownFormatter';
@@ -172,16 +173,22 @@ export class ProofreadDiffModal extends Modal {
 
   private applyChanges(all: boolean) {
     const appliedItems: ProofreadDiffItem[] = [];
+    const t = getTranslation(this.displayLang);
 
     if (this.selectionRange) {
       // 1. Selection Scope: Apply only within the selected range
-      let targetText = this.editor.getRange(this.selectionRange.from, this.selectionRange.to);
-      if (!targetText || targetText !== this.selectionRange.originalText) {
-        targetText = this.selectionRange.originalText;
+      // (#41) 적용 시점 좌표 검증: LLM 실행 중 문서가 변경되어 좌표 텍스트가
+      // 원본과 달라지면 텍스트 검색으로 좌표를 재탐색하고, 원본을 찾지 못하면
+      // 적용을 중단해 실행 중 사용자 편집의 무음 유실을 방지한다.
+      const resolved = resolveEditorRange(this.editor.getValue(), this.selectionRange);
+      if (!resolved) {
+        new Notice(t.diffModal.rangeConflictNotice, 5000);
+        return;
       }
+      let targetText = this.selectionRange.originalText;
 
       for (const item of this.items) {
-        if (all || item.approved) {
+        if (all || item.approved !== false) {
           if (item.id === 'timestamp_clean_auto') {
             targetText = MarkdownFormatter.cleanScriptTimestamps(targetText);
             appliedItems.push(item);
@@ -202,13 +209,13 @@ export class ProofreadDiffModal extends Modal {
         targetText = MarkdownFormatter.stripMarkdownDecorations(targetText, this.formatStripOptions);
       }
 
-      this.editor.replaceRange(targetText, this.selectionRange.from, this.selectionRange.to);
+      this.editor.replaceRange(targetText, resolved.from, resolved.to);
     } else {
       // 2. Entire Document Scope
       let doc = this.editor.getValue();
 
       for (const item of this.items) {
-        if (all || item.approved) {
+        if (all || item.approved !== false) {
           if (item.id === 'timestamp_clean_auto') {
             doc = MarkdownFormatter.cleanScriptTimestamps(doc);
             appliedItems.push(item);
@@ -234,7 +241,6 @@ export class ProofreadDiffModal extends Modal {
 
     this.hasApplied = true;
     this.onCancelCallback = undefined;
-    const t = getTranslation(this.displayLang);
     const noticeText = this.selectionRange
       ? t.diffModal.appliedSelectionNotice.replace('{count}', appliedItems.length.toString())
       : t.diffModal.appliedNotice.replace('{count}', appliedItems.length.toString());

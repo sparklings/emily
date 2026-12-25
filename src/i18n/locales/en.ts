@@ -471,7 +471,9 @@ export const en: TranslationStrings = {
     scopeAllBadge: 'Entire Document',
     scopeSelectionTooltip: 'Action will be executed only on the selected text.',
     scopeAllTooltip: 'No text selected. Action will be executed on the entire document.',
-    opProofRunningSelectionDesc: 'AI proofreading analysis in progress for selected text ({count} chars)...'
+    opProofRunningSelectionDesc: 'AI proofreading analysis in progress for selected text ({count} chars)...',
+    selectionConflictNotice: 'Assistant Emily: The document changed while running, so the translation could not be applied. The original text was not found and your edits were protected.',
+    selectionConflictDesc: 'Applying the result was aborted because the document changed during execution (user edits protected).'
   },
   diffModal: {
     title: 'Proofreading Results',
@@ -489,7 +491,8 @@ export const en: TranslationStrings = {
     boldOriginal: 'Markdown bold and particle spacing inconsistency',
     boldReplacement: 'Correct bold formatting and particle connection',
     boldExplanation: 'Normalized spacing around bold syntax according to East Asian particle connection rules.',
-    toneCategory: 'Tone & Style'
+    toneCategory: 'Tone & Style',
+    rangeConflictNotice: 'Assistant Emily: The selection changed while running, so proofreading changes could not be applied. The original text was not found. Please run proofreading again.'
   },
   transDiffModal: {
     reviewEditTitle: 'Review Edit Results (Before / After)',

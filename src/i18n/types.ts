@@ -470,6 +470,8 @@ export interface TranslationStrings {
     scopeSelectionTooltip: string;
     scopeAllTooltip: string;
     opProofRunningSelectionDesc: string;
+    selectionConflictNotice: string;
+    selectionConflictDesc: string;
   };
   diffModal: {
     title: string;
@@ -488,6 +490,7 @@ export interface TranslationStrings {
     boldReplacement: string;
     boldExplanation: string;
     toneCategory: string;
+    rangeConflictNotice: string;
   };
   transDiffModal: {
     reviewEditTitle: string;
