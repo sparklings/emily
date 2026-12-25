@@ -64,6 +64,8 @@ OneDrive, Google Drive, iCloud, 또는 Obsidian Sync를 통해 여러 대의 컴
 ### 해결책: Assistant Emily의 호스트명(`os.hostname()`) 자동 감지 기반 독립 바인딩
 Assistant Emily는 데스크톱 환경에서 `os.hostname()`을 **런타임에 자동 감지·정규화**하여 로컬 설정 분기 키로만 사용합니다(외부 서버·LLM 요청으로 전송하지 않으며 `data.json`에도 현재 호스트명을 자동 저장하지 않습니다). `📍 이 기기에 적용` 버튼은 `deviceMappings[현재 호스트명]`만 독립적으로 갱신하고 전역 `apiBaseUrl`·`apiKey`·`modelName`·`defaultProviderId`를 덮어쓰지 않으므로, OneDrive 등으로 볼트를 동기화해도 PC별 FreeLLMAPI 키가 섞이지 않습니다.
 
+> **수동 기기 식별자의 로컬 전용 저장**: 사용자가 직접 입력한 기기 식별자(`currentDeviceHostname`)는 동기화되는 `data.json`에 저장되지 않고, 볼트 밖 사용자 홈 디렉터리(`~/.assistant-emily-device.json`)에만 저장됩니다. 기존에 `data.json`에 남아 있던 수동 식별자는 로드 시 1회성으로 로컬 전용 파일로 이전·제거되며(해당 PC에 이미 로컬 지정값이 있으면 로컬 값을 우선), 저장 시에도 항상 제거되므로 PC 간 식별자 오염으로 인한 타 PC 키 바인딩 사고가 재발하지 않습니다.
+
 ```mermaid
 flowchart TD
     Sync["동기화 볼트 (data.json)"]

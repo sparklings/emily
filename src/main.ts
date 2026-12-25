@@ -7,7 +7,7 @@ import { LLMProxyClient } from './api/llmClient';
 import { ProofreadingEngine } from './core/proofreadingEngine';
 import { TranslationEngine } from './core/translationEngine';
 import { getTranslation } from './i18n';
-import { migrateDeviceProfiles, migrateLegacySettingsToProviders, resolveEffectiveApiKey, resolveEffectiveEndpoint, getEffectiveModelForDevice } from './utils/deviceKeyManager';
+import { migrateDeviceProfiles, migrateLegacySettingsToProviders, migrateManualDeviceIdentifier, loadManualHostnameFromDisk, resolveEffectiveApiKey, resolveEffectiveEndpoint, getEffectiveModelForDevice } from './utils/deviceKeyManager';
 
 /**
  * Assistant Emily - 옵시디언 마크다운 지능형 교열 및 번역 전문 플러그인 메인 클래스
@@ -272,6 +272,14 @@ export default class EmilyPlugin extends Plugin {
         this.settings.defaultTranslationSource = 'auto';
       }
 
+      // 수동 지정 기기 식별자: 볼트 밖 로컬 전용 파일에서 로드 (data.json 동기화 격리)
+      loadManualHostnameFromDisk();
+
+      // 수동 지정 기기 식별자 레거시(data.json 저장값) 로컬 파일 1회성 마이그레이션 후 동기화 필드 제거
+      if (migrateManualDeviceIdentifier(this.settings)) {
+        await this.saveData(this.settings);
+      }
+
       // 기기 프로필 레거시(provider1Url/Key) 자동 1회성 마이그레이션
       if (migrateDeviceProfiles(this.settings)) {
         await this.saveData(this.settings);
@@ -295,6 +303,9 @@ export default class EmilyPlugin extends Plugin {
    */
   async saveSettings() {
     try {
+      // 수동 지정 기기 식별자는 볼트 동기화(data.json) 대상이 아니므로 저장 전 항상 제거
+      // (타 PC에서 동기화된 값이 유입되어도 이 PC의 기기 판별이 오염되지 않음)
+      this.settings.currentDeviceHostname = '';
       await this.saveData(this.settings);
       if (this.llmClient) {
         this.llmClient.updateMultiConfig(this.settings);

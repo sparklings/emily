@@ -7960,7 +7960,7 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
   const dkmContent91 = fs.readFileSync('src/utils/deviceKeyManager.ts', 'utf8');
   const settingsTab91 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
 
-  const tc91_1 = dkmContent91.includes("import { hostname as osHostname } from 'os';") &&
+  const tc91_1 = dkmContent91.includes("hostname as osHostname") &&
                  dkmContent91.includes('osHostname()') &&
                  dkmContent91.includes('export function normalizeHostname(') &&
                  dkmContent91.includes('export function getDetectedOsHostname(') &&
@@ -8200,7 +8200,69 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 95개 테스트 전원 통과) ===');
+  // ==========================================
+  // [TC-96] 수동 지정 기기 식별자 로컬 전용 저장 — data.json 동기화 격리 복원 (#43)
+  // ==========================================
+  console.log('\n▶ [TC-96] 수동 지정 기기 식별자 로컬 전용 저장(data.json 격리·마이그레이션·저장 시 제거) 검증...');
+
+  const dkmSrc96 = fs.readFileSync('src/utils/deviceKeyManager.ts', 'utf8');
+  const mainSrc96 = fs.readFileSync('src/main.ts', 'utf8');
+  const typesSrc96 = fs.readFileSync('src/types/settings.ts', 'utf8');
+
+  // 1) deviceKeyManager: 볼트 밖(os.homedir()) 로컬 전용 파일 저장/로드 함수 도입
+  const tc96_1 = dkmSrc96.includes("path.join(osHomedir(), MANUAL_HOSTNAME_FILE)") &&
+                 dkmSrc96.includes('export function saveManualHostnameToDisk(') &&
+                 dkmSrc96.includes('export function loadManualHostnameFromDisk(') &&
+                 dkmSrc96.includes('export function setManualHostnameOverride(');
+  console.log(`  - 1) 수동 식별자 볼트 밖 로컬 전용 파일 저장·로드 도입: ${tc96_1}`);
+
+  // 2) getDeviceHostname: settings.currentDeviceHostname 직접 참조 제거 — 런타임 캐시 우선
+  const hostnameSrc96 = dkmSrc96.slice(
+    dkmSrc96.indexOf('export function getDeviceHostname'),
+    dkmSrc96.indexOf('export function getDeviceDisplayName')
+  );
+  const tc96_2 = hostnameSrc96.includes('manualHostnameOverride.length > 0') &&
+                 hostnameSrc96.includes('getDetectedOsHostname()') &&
+                 !hostnameSrc96.includes('currentDeviceHostname');
+  console.log(`  - 2) getDeviceHostname settings 필드 참조 제거(런타임 캐시 우선): ${tc96_2}`);
+
+  // 3) 마이그레이션: 레거시 data.json 값을 로컬 파일로 이전 후 동기화 필드 제거(로컬 기존값 존중)
+  const migrateSrc96 = dkmSrc96.slice(
+    dkmSrc96.indexOf('export function migrateManualDeviceIdentifier'),
+    dkmSrc96.indexOf('export function getDeviceHostname')
+  );
+  const tc96_3 = migrateSrc96.includes('!manualHostnameFileExists()') &&
+                 migrateSrc96.includes('saveManualHostnameToDisk(legacy)') &&
+                 migrateSrc96.includes("settings.currentDeviceHostname = ''");
+  console.log(`  - 3) 레거시 식별자 로컬 이전 및 data.json 필드 제거: ${tc96_3}`);
+
+  // 4) main.ts loadSettings: 로컬 파일 로드 + 레거시 마이그레이션 연동
+  const tc96_4 = mainSrc96.includes('loadManualHostnameFromDisk();') &&
+                 mainSrc96.includes('migrateManualDeviceIdentifier(this.settings)');
+  console.log(`  - 4) loadSettings 로컬 로드·마이그레이션 연동: ${tc96_4}`);
+
+  // 5) main.ts saveSettings: 동기화 저장 전 수동 식별자 항상 제거
+  const saveMatch96 = mainSrc96.match(/async saveSettings\(\)[\s\S]*?this\.llmClient\.updateMultiConfig/);
+  const tc96_5 = Boolean(
+    saveMatch96 &&
+    saveMatch96[0].includes("this.settings.currentDeviceHostname = '';") &&
+    saveMatch96[0].indexOf("this.settings.currentDeviceHostname = '';") < saveMatch96[0].indexOf('await this.saveData(this.settings)')
+  );
+  console.log(`  - 5) saveSettings 저장 전 식별자 제거(동기화 재유입 차단): ${tc96_5}`);
+
+  // 6) types/settings.ts: 필드가 data.json 저장 금지(deprecated)로 문서화
+  const tc96_6 = typesSrc96.includes('data.json에는 저장 금지') &&
+                 typesSrc96.includes('currentDeviceHostname?: string;');
+  console.log(`  - 6) settings 타입 동기화 금지 문서화: ${tc96_6}`);
+
+  if (tc96_1 && tc96_2 && tc96_3 && tc96_4 && tc96_5 && tc96_6) {
+    console.log('  ✓ [TC-96] 수동 지정 기기 식별자 로컬 전용 저장(data.json 격리·마이그레이션·저장 시 제거) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-96] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 96개 테스트 전원 통과) ===');
 
 }
 

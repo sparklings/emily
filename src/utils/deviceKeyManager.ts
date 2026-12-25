@@ -1,4 +1,6 @@
-import { hostname as osHostname } from 'os';
+import { hostname as osHostname, homedir as osHomedir } from 'os';
+import * as fs from 'fs';
+import * as path from 'path';
 import { EmilySettings, DeviceKeyProfile, AIProviderConfig } from '../types/settings';
 
 /**
@@ -270,13 +272,83 @@ export function getActiveProfile(settings: EmilySettings): DeviceKeyProfile | nu
 
 /**
  * 현재 기기의 식별자(호스트명)를 정규화하여 반환합니다.
- * 1순위: 사용자가 수동으로 지정한 식별자 (settings.currentDeviceHostname)
+ * 1순위: 사용자가 수동으로 지정한 식별자 (볼트 밖 로컬 전용 파일에만 저장 — data.json 동기화 금지)
  * 2순위: 런타임 OS 호스트명 자동 감지 (os.hostname()) — data.json에 저장하지 않음
  * - 호스트명은 로컬 설정 분기 키로만 사용되며 외부로 전송되지 않습니다. (isDesktopOnly: true)
  */
+
+/** 수동 지정 기기 식별자의 로컬 전용 저장 파일 이름 (os.homedir() 하위, 볼트 동기화 영향 없음) */
+const MANUAL_HOSTNAME_FILE = '.assistant-emily-device.json';
+
+/** 수동 지정 기기 식별자 런타임 캐시 (data.json 동기화 대상이 아님) */
+let manualHostnameOverride = '';
+
+/** 수동 지정 기기 식별자를 런타임 캐시에 반영합니다 (정규화 수행) */
+export function setManualHostnameOverride(value: string): void {
+  manualHostnameOverride = normalizeHostname(value || '');
+}
+
+/** 수동 지정 기기 식별자 런타임 캐시 조회 (미설정 시 빈 문자열) */
+export function getManualHostnameOverride(): string {
+  return manualHostnameOverride;
+}
+
+/** 수동 지정 기기 식별자가 저장된 로컬 전용 파일 경로 */
+function getManualHostnameFilePath(): string {
+  return path.join(osHomedir(), MANUAL_HOSTNAME_FILE);
+}
+
+/** 수동 지정 기기 식별자의 로컬 전용 파일 존재 여부 */
+export function manualHostnameFileExists(): boolean {
+  try {
+    return fs.existsSync(getManualHostnameFilePath());
+  } catch {
+    return false;
+  }
+}
+
+/** 수동 지정 기기 식별자를 로컬 전용 파일에서 읽어 런타임 캐시에 반영합니다 (실패 시 조용히 무시) */
+export function loadManualHostnameFromDisk(): void {
+  try {
+    const filePath = getManualHostnameFilePath();
+    if (!fs.existsSync(filePath)) return;
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { currentDeviceHostname?: string };
+    setManualHostnameOverride((parsed && parsed.currentDeviceHostname) || '');
+  } catch {
+    // 읽기 실패 시 런타임 감지 호스트명만 사용 (기능 저하 없음)
+  }
+}
+
+/** 수동 지정 기기 식별자를 볼트 밖 로컬 전용 파일에 저장하고 런타임 캐시에도 반영합니다 (실패 시 조용히 무시) */
+export function saveManualHostnameToDisk(value: string): void {
+  try {
+    const payload = JSON.stringify({ currentDeviceHostname: normalizeHostname(value || '') }, null, 2);
+    fs.writeFileSync(getManualHostnameFilePath(), payload, 'utf8');
+    setManualHostnameOverride(value || '');
+  } catch {
+    // 저장 실패 시에도 런타임 캐시는 유지 (data.json으로 폴백하지 않음)
+  }
+}
+
+/**
+ * 동기화되는 data.json에 저장된 레거시 수동 식별자(currentDeviceHostname)를
+ * 볼트 밖 로컬 전용 파일로 1회성 이전하고 data.json에서는 제거합니다.
+ * - 로컬 전용 파일이 이미 존재하면(해당 PC 기존 지정값) 로컬 값을 우선하고 동기화값은 버립니다.
+ * @returns data.json 변경(식별자 제거)이 발생했으면 true
+ */
+export function migrateManualDeviceIdentifier(settings: EmilySettings): boolean {
+  const legacy = (settings.currentDeviceHostname || '').trim();
+  if (legacy.length === 0) return false;
+  if (!manualHostnameFileExists()) {
+    saveManualHostnameToDisk(legacy);
+  }
+  settings.currentDeviceHostname = '';
+  return true;
+}
+
 export function getDeviceHostname(settings?: EmilySettings): string {
-  if (settings && settings.currentDeviceHostname && settings.currentDeviceHostname.trim().length > 0) {
-    return normalizeHostname(settings.currentDeviceHostname);
+  if (manualHostnameOverride.length > 0) {
+    return manualHostnameOverride;
   }
   return getDetectedOsHostname();
 }

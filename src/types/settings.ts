@@ -100,7 +100,7 @@ export interface EmilySettings {
   useDeviceKeyOverride?: boolean;
   /** 401 인증 실패 시 등록된 후보 키 자동 진단(Auto-Probe) 여부 */
   autoProbeCandidateKeys?: boolean;
-  /** 사용자가 직접 입력한 현재 기기 식별자 */
+  /** (Deprecated) 수동 기기 식별자는 볼트 밖 로컬 전용 파일로 이전됨 — data.json에는 저장 금지(항상 빈 값 유지) */
   currentDeviceHostname?: string;
   /** 현재 활성화된 기기 프로필 ID (Obsidian Plugin Data API로 저장) */
   activeProfileId?: string;

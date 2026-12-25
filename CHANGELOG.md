@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Manual Device Identifier Local-Only Storage (#43)**:
+  * The manually specified device identifier (`currentDeviceHostname`) is no longer stored in the OneDrive-synced `data.json` — it now lives exclusively in a local-only file outside the vault (`~/.assistant-emily-device.json` in the user's home directory), restoring the device-key isolation requirement where PC-A's manual binding could leak to PC-B via vault sync.
+  * Legacy migration: on load, an identifier still present in `data.json` is moved once to the local-only file (existing local values win if already present) and stripped from the synced settings; `saveSettings` also always strips the field before writing, so a re-synced value from another PC can never re-introduce it.
+  * `getDeviceHostname` now resolves the manual identifier from an in-memory cache fed by the local-only file, falling back to runtime `os.hostname()` detection — identical to the effective resolvers, so hostname-bound profiles and 401 auto-probe candidates stay per-device.
+  * Added `[TC-96]` integration test covering the local-only file load/save, removal of the settings-field reference in `getDeviceHostname`, legacy migration with strip, `loadSettings` wiring, and save-time removal (96/96 tests passing).
+
 * **LLM Key·Endpoint Atomic Resolution (#42)**:
   * `testProvider` no longer temporarily mutates the shared singleton llmClient config (`config.apiKey`/`baseUrl`); test and port auto-probe requests now pass a per-request `endpointOverride` (`{ baseUrl, apiKey }`) through `executeSingleProviderRequest`, eliminating the race where a translation/proofread run started during key/port diagnostics (several seconds) could read the test override and send user content to the wrong provider key·endpoint combination.
   * Introduced a single shared effective-source election (`electEffectiveSource`) in `deviceKeyManager.ts`: `resolveEffectiveApiKey` and `resolveEffectiveEndpoint` now always derive the key and the URL from the same elected provider/profile object, removing the key-URL fallback mismatch where a bound provider's empty `apiKey` was adopted but an empty `baseUrl` fell through to the next tier ('key from P, endpoint from Q' leakage). A bound provider with an empty URL now inherits the global URL instead of switching to another provider.
