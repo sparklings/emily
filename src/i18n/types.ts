@@ -522,6 +522,10 @@ export interface TranslationStrings {
   sourceSelectModal: {
     placeholder: string;
   };
+  translationEngine: {
+    qualityFallbackNotice: string;
+    staleConflictNotice: string;
+  };
 }
 
 export type TranslationKeys = TranslationStrings;

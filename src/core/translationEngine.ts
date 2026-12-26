@@ -1,4 +1,4 @@
-import { App, TFile } from 'obsidian';
+import { App, Notice, TFile } from 'obsidian';
 import { LLMProxyClient, LLMUsage, LLMResponse } from '../api/llmClient';
 import { PromptBuilder } from '../api/promptBuilder';
 import { TranslationOptions, TranslationResult } from '../types/translation';
@@ -20,6 +20,8 @@ interface TranslationStats {
   totalTokens: number;
   lastModel: string;
   lastResponse: LLMResponse | null;
+  /** 품질 검증(미번역 누출·CoT 독백 등)을 통과하지 못한 청크 수 */
+  failedChunkCount: number;
 }
 
 export class TranslationEngine {
@@ -31,6 +33,8 @@ export class TranslationEngine {
   private readonly CHUNK_THROTTLE_MS = 250;
   private readonly MAX_TRUNCATION_SPLIT_DEPTH = 5;
   private readonly MIN_SPLITTABLE_CHUNK_LENGTH = 200;
+  /** overwrite 전략에서 실패 청크 비율이 이 값을 이상이면 원문 덮어쓰기를 금지하고 새 파일로 폴백 */
+  private readonly FAILED_CHUNK_OVERWRITE_THRESHOLD = 0.5;
 
   constructor(client: LLMProxyClient, app: App, displayLanguage?: string) {
     this.client = client;
@@ -147,7 +151,8 @@ export class TranslationEngine {
       completionTokens: 0,
       totalTokens: 0,
       lastModel: 'auto',
-      lastResponse: null
+      lastResponse: null,
+      failedChunkCount: 0
     };
 
     for (let i = 0; i < totalChunks; i++) {
@@ -178,7 +183,7 @@ export class TranslationEngine {
       }
 
       // 단일 청크 번역 (finish_reason === 'length' 시 폐기 후 청크 재분할 재요청)
-      const { restoredChunk } = await this.translateChunkWithTruncationRecovery(
+      const { restoredChunk, isValidTranslation } = await this.translateChunkWithTruncationRecovery(
         chunk,
         options,
         customInstruction,
@@ -186,6 +191,11 @@ export class TranslationEngine {
         stats,
         0
       );
+
+      if (!isValidTranslation) {
+        // 검증 실패 청크 누적 — overwrite 전략의 품질 가드(비율 임계값)에 사용
+        stats.failedChunkCount++;
+      }
 
       accumulatedTranslatedMarkdown += (accumulatedTranslatedMarkdown ? '\n\n' : '') + restoredChunk.trim();
     }
@@ -243,7 +253,10 @@ export class TranslationEngine {
     };
 
     // 4. 보존 전략(Preservation Strategy) 파일 적용
-    await this.applyPreservationStrategy(activeFile, markdownContent, finalTranslatedMarkdown, options, result);
+    await this.applyPreservationStrategy(activeFile, markdownContent, finalTranslatedMarkdown, options, result, {
+      failedChunkCount: stats.failedChunkCount,
+      totalChunks: processedChunkCount
+    });
 
     const calculatedTokensPerSec = stats.totalTimeMs > 0 && stats.completionTokens > 0
       ? Number(((stats.completionTokens / stats.totalTimeMs) * 1000).toFixed(1))
@@ -293,7 +306,7 @@ export class TranslationEngine {
     signal: AbortSignal | undefined,
     stats: TranslationStats,
     depth: number
-  ): Promise<{ restoredChunk: string } | null> {
+  ): Promise<{ restoredChunk: string; isValidTranslation: boolean } | null> {
     if (depth >= this.MAX_TRUNCATION_SPLIT_DEPTH) {
       return null;
     }
@@ -322,7 +335,8 @@ export class TranslationEngine {
       depth + 1
     );
     return {
-      restoredChunk: `${leftResult.restoredChunk}${split.separator}${rightResult.restoredChunk}`
+      restoredChunk: `${leftResult.restoredChunk}${split.separator}${rightResult.restoredChunk}`,
+      isValidTranslation: leftResult.isValidTranslation && rightResult.isValidTranslation
     };
   }
 
@@ -402,7 +416,7 @@ export class TranslationEngine {
     signal: AbortSignal | undefined,
     stats: TranslationStats,
     depth: number
-  ): Promise<{ restoredChunk: string }> {
+  ): Promise<{ restoredChunk: string; isValidTranslation: boolean }> {
     // 마크다운 고유 문법 및 보호 요소 마스킹 (위키링크, 태그, 콜아웃, 수식, 코드블록 등)
     const maskResult = MarkdownMasker.mask(chunk, {
       translateCodeComments: options.translateCodeComments
@@ -510,7 +524,7 @@ export class TranslationEngine {
         if (splitResult) {
           return splitResult;
         }
-        return { restoredChunk };
+        return { restoredChunk, isValidTranslation: false };
       }
 
       let retryTranslated = this.unwrapLlmOuterCodeFence(
@@ -546,7 +560,7 @@ export class TranslationEngine {
       );
     }
 
-    return { restoredChunk };
+    return { restoredChunk, isValidTranslation };
   }
 
   /**
@@ -1048,46 +1062,90 @@ export class TranslationEngine {
 
   /**
    * 보존 전략에 따라 문서 수정 또는 새 파일 생성
+   * @param quality 품질 가드 통계 (실패 청크 수 / 총 청크 수) — overwrite 전략에서
+   *                실패 비율이 임계값 이상이면 원문 덮어쓰기를 금지하고 새 파일로 폴백
    */
   async applyPreservationStrategy(
     activeFile: TFile,
     markdownContent: string,
     translatedMarkdown: string,
     options: TranslationOptions,
-    result: Partial<TranslationResult>
+    result: Partial<TranslationResult>,
+    quality?: { failedChunkCount: number; totalChunks: number }
   ): Promise<void> {
+    const t = getTranslation(this.displayLanguage);
+
     if (options.preservation === 'new_file') {
-      const parentPath = activeFile.parent ? activeFile.parent.path : '';
-      const cleanBaseName = activeFile.basename.replace(/(?:_(?:selection|en|ko|ja|zh|zh-tw|de|fr|es|ru|trans)(?:_\d{8}(?:_\d{2,6})?)?)+$/i, '');
-      const ext = activeFile.extension || 'md';
-      const targetLangSuffix = this.getLanguageSuffix(options.targetLanguage);
-      const timeSuffix = this.getTimestampSuffix();
-      const scopeSuffix = options.scope === 'selection' ? '_selection' : '';
-      const newFileName = `${cleanBaseName}${scopeSuffix}_${targetLangSuffix}_${timeSuffix}.${ext}`;
-      const newFilePath = parentPath && parentPath !== '/' ? `${parentPath}/${newFileName}` : newFileName;
-
-      let targetFile = this.app.vault.getAbstractFileByPath(newFilePath);
-      if (targetFile instanceof TFile) {
-        await this.app.vault.modify(targetFile, translatedMarkdown);
-      } else {
-        targetFile = await this.app.vault.create(newFilePath, translatedMarkdown);
-      }
-
-      result.targetPath = newFilePath;
+      result.targetPath = await this.saveTranslationAsNewFile(activeFile, translatedMarkdown, options);
     } else if (options.preservation === 'append') {
       if (options.scope === 'selection') {
         result.appendedContent = translatedMarkdown;
       } else {
-        const t = getTranslation(this.displayLanguage);
         const mergedContent = `${translatedMarkdown}\n\n---\n\n## 📄 ${t.common.originalDocHeader}\n\n${markdownContent}`;
         await this.app.vault.modify(activeFile, mergedContent);
         result.appendedContent = mergedContent;
       }
     } else {
       if (options.scope !== 'selection') {
+        // 품질 가드: 검증 실패 청크 비율이 임계값 이상이면 미번역 원문이 문서를
+        // 덮어쓰는 것을 방지하기 위해 overwrite 대신 새 파일로 폴백
+        const failedRatio = quality && quality.totalChunks > 0
+          ? quality.failedChunkCount / quality.totalChunks
+          : 0;
+        if (failedRatio >= this.FAILED_CHUNK_OVERWRITE_THRESHOLD) {
+          console.warn(`[Assistant Emily] ${quality?.failedChunkCount}/${quality?.totalChunks} chunks failed validation; skipping overwrite to avoid saving untranslated source text.`);
+          result.targetPath = await this.saveTranslationAsNewFile(activeFile, translatedMarkdown, options);
+          new Notice(`${t.translationEngine.qualityFallbackNotice}: ${result.targetPath}`);
+          return;
+        }
+
+        // stale 가드: 번역 시작 시점 내용과 현재 문서가 다르면(수 분 번역 동안의
+        // 사용자 편집 등) 무음 덮어쓰기로 편집을 소실시키지 않고 새 파일로 폴백
+        const currentContent = await this.app.vault.read(activeFile);
+        if (currentContent !== markdownContent) {
+          console.warn('[Assistant Emily] Document changed since translation started; skipping overwrite and saving to a new file to preserve user edits.');
+          result.targetPath = await this.saveTranslationAsNewFile(activeFile, translatedMarkdown, options);
+          new Notice(`${t.translationEngine.staleConflictNotice}: ${result.targetPath}`);
+          return;
+        }
+
         await this.app.vault.modify(activeFile, translatedMarkdown);
       }
     }
+  }
+
+  /**
+   * 번역 결과를 새 파일로 저장합니다. 동일 초 타임스탬프 경로 충돌 시
+   * 기존 파일을 무음 덮어쓰지 않고 `_2`, `_3`… 접미사로 새 경로를 탐색합니다.
+   * @returns 실제로 생성된 파일 경로
+   */
+  private async saveTranslationAsNewFile(
+    activeFile: TFile,
+    translatedMarkdown: string,
+    options: TranslationOptions
+  ): Promise<string> {
+    const parentPath = activeFile.parent ? activeFile.parent.path : '';
+    const cleanBaseName = activeFile.basename.replace(/(?:_(?:selection|en|ko|ja|zh|zh-tw|de|fr|es|ru|trans)(?:_\d{8}(?:_\d{2,6})?)?)+$/i, '');
+    const ext = activeFile.extension || 'md';
+    const targetLangSuffix = this.getLanguageSuffix(options.targetLanguage);
+    const timeSuffix = this.getTimestampSuffix();
+    const scopeSuffix = options.scope === 'selection' ? '_selection' : '';
+    const baseName = `${cleanBaseName}${scopeSuffix}_${targetLangSuffix}_${timeSuffix}`;
+
+    let newFilePath = parentPath && parentPath !== '/' ? `${parentPath}/${baseName}.${ext}` : `${baseName}.${ext}`;
+    if (this.app.vault.getAbstractFileByPath(newFilePath)) {
+      // 동일 초 생성 충돌 — 기존 결과물을 소실시키지 않고 접미사로 새 경로 확보
+      let counter = 2;
+      while (this.app.vault.getAbstractFileByPath(newFilePath)) {
+        const suffixedName = `${baseName}_${counter}`;
+        newFilePath = parentPath && parentPath !== '/' ? `${parentPath}/${suffixedName}.${ext}` : `${suffixedName}.${ext}`;
+        counter++;
+      }
+      console.warn(`[Assistant Emily] new_file path collision detected; using suffixed path: ${newFilePath}`);
+    }
+
+    await this.app.vault.create(newFilePath, translatedMarkdown);
+    return newFilePath;
   }
 
   private getLanguageSuffix(targetLang: string): string {

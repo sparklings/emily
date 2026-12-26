@@ -4,6 +4,7 @@ import { EMILY_VIEW_TYPE } from '../constants';
 import { getTranslation, getDefaultTargetLanguageName, getSourceLanguages, getSupportedLanguages, getLocalizedLanguageName, normalizeLanguageCode } from '../i18n';
 import { ProofreadOptions, ProofreadDiffItem, ProofreadSelectionRange } from '../types/proofread';
 import { buildSelectionRange, resolveEditorRange } from '../utils/editorRangeResolver';
+import { resolveInlinePlaceholderRange } from '../utils/inlinePlaceholder';
 import {
   TranslationOptions,
   TranslationTone,
@@ -3312,14 +3313,12 @@ export class EmilySidebarView extends ItemView {
       const cleanTranslated = transResult.result.translatedMarkdown.trim();
 
       // 4. 에디터 인라인 플레이스홀더를 번역문으로 정밀 교체
+      // (리터럴 블록 정확 매칭 — 대기 중 사용자가 추가한 인용 블록 삼킴 방지)
       const currentDoc = editor.getValue();
-      const tokenIndex = currentDoc.indexOf(placeholderToken);
-      if (tokenIndex !== -1) {
-        const blockStartIndex = currentDoc.lastIndexOf('\n\n> ', tokenIndex);
-        const startOffset = blockStartIndex !== -1 ? blockStartIndex : tokenIndex;
-        const endOffset = tokenIndex + placeholderToken.length;
-        const fromPos = editor.offsetToPos(startOffset);
-        const toPos = editor.offsetToPos(endOffset);
+      const placeholderRange = resolveInlinePlaceholderRange(currentDoc, placeholderToken, inlineStatusText);
+      if (placeholderRange) {
+        const fromPos = editor.offsetToPos(placeholderRange.start);
+        const toPos = editor.offsetToPos(placeholderRange.end);
         editor.replaceRange(`\n\n${cleanTranslated}`, fromPos, toPos);
       } else {
         editor.replaceSelection(`\n\n${cleanTranslated}`);
@@ -3370,14 +3369,12 @@ export class EmilySidebarView extends ItemView {
       if (isAbort) {
         // [사용자 취소 시]
         // A. 에디터의 인라인 플레이스홀더를 완전 제거하여 원문 상태로 복구
+        // (리터럴 블록 정확 매칭 — 대기 중 사용자가 추가한 인용 블록 삼킴 방지)
         const currentDoc = editor.getValue();
-        const tokenIndex = currentDoc.indexOf(placeholderToken);
-        if (tokenIndex !== -1) {
-          const blockStartIndex = currentDoc.lastIndexOf('\n\n> ', tokenIndex);
-          const startOffset = blockStartIndex !== -1 ? blockStartIndex : tokenIndex;
-          const endOffset = tokenIndex + placeholderToken.length;
-          const fromPos = editor.offsetToPos(startOffset);
-          const toPos = editor.offsetToPos(endOffset);
+        const placeholderRange = resolveInlinePlaceholderRange(currentDoc, placeholderToken, inlineStatusText);
+        if (placeholderRange) {
+          const fromPos = editor.offsetToPos(placeholderRange.start);
+          const toPos = editor.offsetToPos(placeholderRange.end);
           editor.replaceRange('', fromPos, toPos);
         }
 
@@ -3395,14 +3392,12 @@ export class EmilySidebarView extends ItemView {
       console.error('[Assistant Emily] Quick selection translation failed:', rawMsg);
 
       // 에디터 인라인 에러 표시
+      // (리터럴 블록 정확 매칭 — 대기 중 사용자가 추가한 인용 블록 삼킴 방지)
       const currentDoc = editor.getValue();
-      const tokenIndex = currentDoc.indexOf(placeholderToken);
-      if (tokenIndex !== -1) {
-        const blockStartIndex = currentDoc.lastIndexOf('\n\n> ', tokenIndex);
-        const startOffset = blockStartIndex !== -1 ? blockStartIndex : tokenIndex;
-        const endOffset = tokenIndex + placeholderToken.length;
-        const fromPos = editor.offsetToPos(startOffset);
-        const toPos = editor.offsetToPos(endOffset);
+      const placeholderRange = resolveInlinePlaceholderRange(currentDoc, placeholderToken, inlineStatusText);
+      if (placeholderRange) {
+        const fromPos = editor.offsetToPos(placeholderRange.start);
+        const toPos = editor.offsetToPos(placeholderRange.end);
         const errorTemplate = t.commands.quickTranslateInlineError || '❌ **[Assistant Emily] 번역 실패: {error}** ';
         const inlineErrorText = errorTemplate.replace('{error}', rawMsg);
         editor.replaceRange(`\n\n> ${inlineErrorText}`, fromPos, toPos);

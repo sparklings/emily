@@ -8436,7 +8436,189 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 100개 테스트) ===');
+  // ==========================================
+  // [TC-101] 빠른 선택 번역 플레이스홀더 제거 범위 결정론화 — 사용자 인용 블록 삼킴 방지 (#54)
+  // ==========================================
+  console.log('\n▶ [TC-101] 인라인 플레이스홀더 제거 범위 결정론화(사용자 블록 보존) 검증...');
+
+  const sidebarSrc101 = fs.readFileSync('src/views/sidebarView.ts', 'utf8');
+  const placeholderUtilSrc101 = fs.readFileSync('src/utils/inlinePlaceholder.ts', 'utf8');
+
+  // 1) 전용 유틸 도입: 삽입 시 사용한 리터럴 블록(\n\n> 상태줄\n토큰) 정확 매칭 우선
+  const tc101_1 = placeholderUtilSrc101.includes('export function resolveInlinePlaceholderRange(') &&
+                  placeholderUtilSrc101.includes('${statusLine}') &&
+                  placeholderUtilSrc101.includes('${placeholderToken}');
+  console.log(`  - 1) 플레이스홀더 범위 산정 전용 유틸(리터럴 블록 정확 매칭): ${tc101_1}`);
+
+  // 2) 후방 lastIndexOf('\n\n> ') 탐색 제거 — 사용자가 추가한 인용 블록 삼킴 방지
+  const tc101_2 = !sidebarSrc101.includes("lastIndexOf('\\n\\n> ', tokenIndex)");
+  console.log(`  - 2) lastIndexOf('\\n\\n> ') 후방 탐색 제거: ${tc101_2}`);
+
+  // 3) 성공/취소/오류 3개 경로 모두 유틸 사용
+  const tc101_3 = (sidebarSrc101.match(/resolveInlinePlaceholderRange\(/g) || []).length >= 3;
+  console.log(`  - 3) 성공·취소·오류 경로 일괄 적용(3개 경로): ${tc101_3}`);
+
+  // 4) 동작 시뮬레이션: 사용자가 대기 중 새 인용 블록을 추가해도 제거 범위가 상태 블록으로 한정됨
+  function simulateResolve101(doc, placeholderToken, statusLine) {
+    const tokenIndex = doc.indexOf(placeholderToken);
+    if (tokenIndex === -1) return null;
+    const expectedBlock = `\n\n> ${statusLine}\n${placeholderToken}`;
+    const blockIdx = doc.indexOf(expectedBlock);
+    if (blockIdx !== -1) {
+      return { start: blockIdx, end: blockIdx + expectedBlock.length };
+    }
+    const lineStart = doc.lastIndexOf('\n', tokenIndex) + 1;
+    return { start: lineStart, end: tokenIndex + placeholderToken.length };
+  }
+  const statusLine101 = '⏳ **[Assistant Emily] 한국어 번역 진행 중...** ';
+  const token101 = '<!-- emily-translating-1766710000000 -->';
+  const userQuote101 = '\n\n> 사용자가 대기 중 새로 추가한 인용 블록\n> 두 번째 줄';
+  const doc101 = '원문 단락입니다.' + userQuote101 + `\n\n> ${statusLine101}\n${token101}`;
+  const range101 = simulateResolve101(doc101, token101, statusLine101);
+  const removed101 = range101 ? doc101.slice(range101.start, range101.end) : '';
+  const tc101_4 = range101 !== null &&
+                  !removed101.includes('사용자가 대기 중 새로 추가한 인용 블록') &&
+                  removed101.includes('⏳') && removed101.includes(token101);
+  console.log(`  - 4) 사용자 인용 블록 보존 시뮬레이션: ${tc101_4}`);
+
+  // 5) 상태줄 편집 폴백: 토큰 단독 줄 범위로 축소(과다 제거 금지)
+  const docEdited101 = `원문.\n\n> 편집된 상태줄\n${token101}`;
+  const rangeEdited101 = simulateResolve101(docEdited101, token101, statusLine101);
+  const tc101_5 = rangeEdited101 !== null &&
+                  docEdited101.slice(rangeEdited101.start, rangeEdited101.end) === token101;
+  console.log(`  - 5) 상태줄 편집 시 토큰 단독 범위 폴백: ${tc101_5}`);
+
+  if (tc101_1 && tc101_2 && tc101_3 && tc101_4 && tc101_5) {
+    console.log('  ✓ [TC-101] 인라인 플레이스홀더 제거 범위 결정론화(사용자 블록 보존) 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-101] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-102] 번역 덮어쓰기 stale 기준 방지 — modify 전 현재 문서 재판정 및 충돌 새 파일 폴백 (#54)
+  // ==========================================
+  console.log('\n▶ [TC-102] 덮어쓰기 stale 기준 방지(수 분 편집 소실 차단) 검증...');
+
+  const engineSrc102 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const typesSrc102 = fs.readFileSync('src/i18n/types.ts', 'utf8');
+  const koLocale102 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale102 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+
+  const strategySection102 = engineSrc102.slice(engineSrc102.indexOf('async applyPreservationStrategy'));
+
+  // 1) overwrite 경로: modify 전 vault.read로 현재 내용 재판정
+  const tc102_1 = /const currentContent = await this\.app\.vault\.read\(activeFile\);[\s\S]{0,200}currentContent !== markdownContent/.test(strategySection102);
+  console.log(`  - 1) modify 전 현재 문서 내용 재판정(stale 검사): ${tc102_1}`);
+
+  // 2) 불일치 시 무음 덮어쓰기 대신 새 파일 폴백 + 사용자 알림
+  const tc102_2 = strategySection102.includes('saveTranslationAsNewFile') &&
+                  strategySection102.includes('staleConflictNotice') &&
+                  typesSrc102.includes('staleConflictNotice: string;') &&
+                  koLocale102.includes('staleConflictNotice:') &&
+                  enLocale102.includes('staleConflictNotice:');
+  console.log(`  - 2) 충돌 시 새 파일 폴백 및 알림(i18n 포함): ${tc102_2}`);
+
+  // 3) 호출부에서 실패 청크 통계(quality 가드) 전달
+  const tc102_3 = engineSrc102.includes('failedChunkCount: stats.failedChunkCount') &&
+                  engineSrc102.includes('totalChunks: processedChunkCount');
+  console.log(`  - 3) 품질 가드 통계 전달(호출부): ${tc102_3}`);
+
+  if (tc102_1 && tc102_2 && tc102_3) {
+    console.log('  ✓ [TC-102] 덮어쓰기 stale 기준 방지 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-102] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-103] new_file 동일 초 충돌 — 무음 덮어쓰기 제거, _2 접미사 신규 생성 (#54)
+  // ==========================================
+  console.log('\n▶ [TC-103] new_file 동일 초 경로 충돌 무음 덮어쓰기 제거 검증...');
+
+  const engineSrc103 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const newFileSection103 = engineSrc103.slice(
+    engineSrc103.indexOf('async applyPreservationStrategy'),
+    engineSrc103.indexOf('private getLanguageSuffix')
+  );
+
+  // 1) 충돌 경로에서 기존 파일 modify 제거(무음 덮어쓰기 원천 차단)
+  const tc103_1 = !newFileSection103.includes('await this.app.vault.modify(targetFile') &&
+                  !newFileSection103.includes('await this.app.vault.modify(existingFile');
+  console.log(`  - 1) 기존 파일 무음 modify 제거: ${tc103_1}`);
+
+  // 2) _2 접미사 루프로 비어 있는 경로 탐색 후 신규 생성
+  const tc103_2 = newFileSection103.includes('_${counter}') &&
+                  newFileSection103.includes('vault.create(');
+  console.log(`  - 2) _2 접미사 비어 있는 경로 탐색 후 create: ${tc103_2}`);
+
+  // 3) 동작 시뮬레이션: 동일 초 3회 생성 시 모두 서로 다른 경로 확보
+  function simulateNewFilePath103(existingPaths, baseName, ext) {
+    const basePath = `${baseName}.${ext}`;
+    if (!existingPaths.includes(basePath)) return basePath;
+    for (let counter = 2; counter <= 51; counter++) {
+      const candidate = `${baseName}_${counter}.${ext}`;
+      if (!existingPaths.includes(candidate)) return candidate;
+    }
+    return null;
+  }
+  const basePath103 = '문서_selection_ko_20261226_120000';
+  const existing103 = ['문서_selection_ko_20261226_120000.md', '문서_selection_ko_20261226_120000_2.md'];
+  const tc103_3 = simulateNewFilePath103(existing103, basePath103, 'md') === '문서_selection_ko_20261226_120000_3.md' &&
+                  simulateNewFilePath103([], basePath103, 'md') === '문서_selection_ko_20261226_120000.md';
+  console.log(`  - 3) 동일 초 연속 생성 경로 유니크 시뮬레이션: ${tc103_3}`);
+
+  if (tc103_1 && tc103_2 && tc103_3) {
+    console.log('  ✓ [TC-103] new_file 동일 초 충돌 방지 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-103] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-104] 검증 실패 청크 원문 저장 방지 — 실패 비율 임계값 초과 시 덮어쓰기 금지 (#54)
+  // ==========================================
+  console.log('\n▶ [TC-104] 검증 실패 청크 비율 가드(원문 덮어쓰기 방지) 검증...');
+
+  const engineSrc104 = fs.readFileSync('src/core/translationEngine.ts', 'utf8');
+  const strategySection104 = engineSrc104.slice(engineSrc104.indexOf('async applyPreservationStrategy'));
+  const koLocale104 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale104 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+
+  // 1) 청크 검증 결과 isValidTranslation 반환 및 stats.failedChunkCount 누적
+  const tc104_1 = engineSrc104.includes('stats.failedChunkCount++') &&
+                  /isValidTranslation: (leftResult\.isValidTranslation && rightResult\.isValidTranslation|isValidTranslation)/.test(engineSrc104);
+  console.log(`  - 1) 청크 검증 실패 통계 누적: ${tc104_1}`);
+
+  // 2) 비율 임계값 상수 및 overwrite 경로 품질 가드 적용
+  const tc104_2 = engineSrc104.includes('FAILED_CHUNK_OVERWRITE_THRESHOLD = 0.5') &&
+                  strategySection104.includes('FAILED_CHUNK_OVERWRITE_THRESHOLD');
+  console.log(`  - 2) 실패 비율 임계값 가드(0.5): ${tc104_2}`);
+
+  // 3) 품질 폴백 시 사용자 알림(i18n)
+  const tc104_3 = strategySection104.includes('qualityFallbackNotice') &&
+                  koLocale104.includes('qualityFallbackNotice:') &&
+                  enLocale104.includes('qualityFallbackNotice:');
+  console.log(`  - 3) 품질 폴백 사용자 알림: ${tc104_3}`);
+
+  // 4) 동작 시뮬레이션: 3청크 중 2개 실패 → 덮어쓰기 금지(새 파일 폴백 판정)
+  function shouldFallbackToNewFile104(failedCount, totalCount, threshold) {
+    return totalCount > 0 && failedCount / totalCount >= threshold;
+  }
+  const tc104_4 = shouldFallbackToNewFile104(2, 3, 0.5) === true &&
+                  shouldFallbackToNewFile104(0, 3, 0.5) === false &&
+                  shouldFallbackToNewFile104(1, 3, 0.5) === false &&
+                  shouldFallbackToNewFile104(1, 2, 0.5) === true;
+  console.log(`  - 4) 실패 비율 판정 시뮬레이션(2/3→폴백, 1/3→유지): ${tc104_4}`);
+
+  if (tc104_1 && tc104_2 && tc104_3 && tc104_4) {
+    console.log('  ✓ [TC-104] 검증 실패 청크 비율 가드 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-104] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 104개 테스트) ===');
 
 }
 

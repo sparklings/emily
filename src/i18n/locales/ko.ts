@@ -523,6 +523,10 @@ export const ko: TranslationStrings = {
   },
   sourceSelectModal: {
     placeholder: '볼트 내 참조할 소스 마크다운 문서를 검색하여 선택하세요...'
+  },
+  translationEngine: {
+    qualityFallbackNotice: '번역 품질 검증에 실패한 청크가 많아 기존 문서를 덮어쓰지 않고 새 파일로 저장했습니다.',
+    staleConflictNotice: '번역 시작 후 문서가 변경되어 기존 내용을 덮어쓰지 않고 새 파일로 저장했습니다.'
   }
 };
 

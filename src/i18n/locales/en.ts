@@ -523,6 +523,10 @@ export const en: TranslationStrings = {
   },
   sourceSelectModal: {
     placeholder: 'Search and select source markdown note in vault...'
+  },
+  translationEngine: {
+    qualityFallbackNotice: 'Too many chunks failed translation quality checks; saved to a new file instead of overwriting the document.',
+    staleConflictNotice: 'The document changed since translation started; saved to a new file instead of overwriting your edits.'
   }
 };
 

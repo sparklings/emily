@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+* **Translation Save & Recovery Data-Loss Prevention (#54)**:
+  * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.
+  * A quality guard protects the overwrite path from saving untranslated source text: when 50% or more chunks fail translation quality validation (untranslated leakage, CoT monologue, etc. — tracked via `stats.failedChunkCount`), the result goes to a new file with a `Notice` (`qualityFallbackNotice`) instead of overwriting the document with leftover source text.
+  * Quick-selection translation placeholder cleanup no longer swallows user content: the cancel/recover, success-replace, and error-replace paths now locate the inline status block via exact literal matching (`src/utils/inlinePlaceholder.ts` → `resolveInlinePlaceholderRange`) instead of a backward `lastIndexOf('\n\n> ')` scan, so quote blocks the user adds while a translation is pending are never deleted. If the status line was edited by the user, the fallback removes only the placeholder token's own line.
+  * `new_file` same-second path collisions no longer silently overwrite an existing result file; a `_2`, `_3`, … suffix is applied until a free path is found and the file is created fresh.
+  * Added `[TC-101]`–`[TC-104]` integration tests (104 tests).
+
 * **Bilingual Formatting & Language Detection Accuracy (#56)**:
   * Bilingual completion detection no longer treats any `---` horizontal rule as an already-formatted bilingual document; it now checks for the actual bilingual marker label (`🌐 **번역**`).
   * Paragraph pairing is only done 1:1 when paragraph counts match exactly. On mismatch, headings/timestamps are used as anchors to align sections; if alignment is unreliable, the whole source document is preserved and the translation is appended as a blockquote instead of risking shifted pairs or lost source text.
