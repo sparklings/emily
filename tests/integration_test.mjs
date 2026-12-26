@@ -8686,7 +8686,63 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 105개 테스트) ===');
+  // ==========================================
+  // [TC-106] 프리셋 정리 및 샘플 모델 주입 옵션화 (#59 P1)
+  // ==========================================
+  console.log('\n▶ [TC-106] 프리셋 축소·샘플 모델 자동 추가 옵션화·편집 모드 입력값 보존 검증...');
+
+  const modalSrc106 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
+
+  // 1) 로컬 서버 전용 프리셋(ollama, lmstudio, vllm) 축소 제거
+  const tc106_1 = !modalSrc106.includes("val: 'ollama'") &&
+                  !modalSrc106.includes("val: 'lmstudio'") &&
+                  !modalSrc106.includes("val: 'vllm'") &&
+                  !/\n {6}ollama: \{/.test(modalSrc106) &&
+                  !/\n {6}lmstudio: \{/.test(modalSrc106) &&
+                  !/\n {6}vllm: \{/.test(modalSrc106);
+  console.log(`  - 1) ollama·lmstudio·vllm 프리셋 제거: ${tc106_1}`);
+
+  // 2) '샘플 모델 자동 추가' 체크박스 옵션화 — 체크 시에만 defaultModels 주입
+  const tc106_2 = modalSrc106.includes('샘플 모델 자동 추가') &&
+                  modalSrc106.includes('injectSampleModels') &&
+                  /injectSampleModels &&\s*\n?\s*PRESET_CONFIGS\[preset\]/.test(modalSrc106);
+  console.log(`  - 2) 샘플 모델 자동 추가 체크박스 옵션화: ${tc106_2}`);
+
+  // 3) 편집 모드에서 프리셋 변경 시 사용자 입력값(baseUrl, id, name) 보존
+  const changeHandler106 = modalSrc106.slice(modalSrc106.indexOf("presetSelect.addEventListener('change'"));
+  const tc106_3 = /if \(!isEdit\) \{[\s\S]*?baseUrl = cfg\.baseUrl/.test(changeHandler106) &&
+                  /if \(!isEdit\) \{[\s\S]*?id = cfg\.defaultId/.test(changeHandler106) &&
+                  /if \(!isEdit\) \{[\s\S]*?name = cfg\.defaultName/.test(changeHandler106);
+  console.log(`  - 3) 편집 모드 사용자 입력값 보존(baseUrl/id/name): ${tc106_3}`);
+
+  // 4) 미주입 시 빈 models 저장(강제 'auto' 폴백 제거)
+  const saveSection106 = modalSrc106.slice(modalSrc106.indexOf('const initialModels'));
+  const tc106_4 = !saveSection106.includes("id: 'auto'") &&
+                  saveSection106.includes(': []');
+  console.log(`  - 4) 강제 'auto' 폴백 제거, 미주입 시 빈 models: ${tc106_4}`);
+
+  // 5) 동작 시뮬레이션: 옵션별 모델 초기화 결정
+  function resolveInitialModels106(isEdit, prevModels, injectSample, presetKey, PRESETS) {
+    if (isEdit) return prevModels || [];
+    const cfg = PRESETS[presetKey];
+    return injectSample && cfg && cfg.defaultModels.length ? cfg.defaultModels : [];
+  }
+  const PRESETS106 = {
+    openai: { defaultModels: [{ id: 'gpt-4o', displayName: 'GPT-4o', enabled: true }] }
+  };
+  const tc106_5 = JSON.stringify(resolveInitialModels106(true, [{ id: 'mine' }], true, 'openai', PRESETS106)) === '[{"id":"mine"}]' &&
+                  JSON.stringify(resolveInitialModels106(false, null, false, 'openai', PRESETS106)) === '[]' &&
+                  resolveInitialModels106(false, null, true, 'openai', PRESETS106).length === 1;
+  console.log(`  - 5) 편집 보존·미주입 빈 배열·주입 시 샘플 시뮬레이션: ${tc106_5}`);
+
+  if (tc106_1 && tc106_2 && tc106_3 && tc106_4 && tc106_5) {
+    console.log('  ✓ [TC-106] 프리셋 정리 및 샘플 모델 옵션화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-106] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 106개 테스트) ===');
 
 }
 

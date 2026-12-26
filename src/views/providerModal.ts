@@ -127,28 +127,6 @@ export class ProviderModal extends Modal {
       keyPlaceholder: string;
       defaultModels: Array<{ id: string; displayName: string; enabled: boolean }>;
     }> = {
-      ollama: {
-        defaultId: 'ollama-local',
-        defaultName: 'Ollama (Local)',
-        baseUrl: 'http://localhost:11434/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: '로컬 구동이므로 공백 허용 (선택 사항)',
-        defaultModels: [
-          { id: 'llama3.2', displayName: 'Llama 3.2', enabled: true },
-          { id: 'qwen2.5:32b', displayName: 'Qwen 2.5 32B', enabled: true },
-          { id: 'mistral', displayName: 'Mistral', enabled: true }
-        ]
-      },
-      lmstudio: {
-        defaultId: 'lmstudio-local',
-        defaultName: 'LM Studio (Local)',
-        baseUrl: 'http://localhost:1234/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: '로컬 구동이므로 공백 허용 (선택 사항)',
-        defaultModels: [
-          { id: 'local-model', displayName: 'Loaded Local Model', enabled: true }
-        ]
-      },
       openai: {
         defaultId: 'openai-official',
         defaultName: 'OpenAI Official',
@@ -203,16 +181,6 @@ export class ProviderModal extends Modal {
           { id: 'llama-3.3-70b-versatile', displayName: 'Llama 3.3 70B', enabled: true }
         ]
       },
-      vllm: {
-        defaultId: 'vllm-proxy',
-        defaultName: 'vLLM Local Proxy',
-        baseUrl: 'http://localhost:8000/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: '로컬 환경 키 (선택 사항)',
-        defaultModels: [
-          { id: 'default', displayName: 'Default vLLM Model', enabled: true }
-        ]
-      },
       anthropic: {
         defaultId: 'anthropic-proxy',
         defaultName: 'Anthropic Proxy',
@@ -231,28 +199,38 @@ export class ProviderModal extends Modal {
     const presetSelect = presetGroup.createEl('select', { cls: 'emily-form-select dropdown' });
     const presetOptions = [
       { val: 'custom', label: 'Custom (직접 설정)' },
-      { val: 'ollama', label: '⚡ Ollama (Localhost:11434)' },
-      { val: 'lmstudio', label: '⚡ LM Studio (Localhost:1234)' },
       { val: 'openai', label: '🌐 OpenAI (Official)' },
       { val: 'gemini', label: '🌐 Google Gemini' },
       { val: 'openrouter', label: '🌐 OpenRouter (Multi-Model)' },
       { val: 'deepseek', label: '🌐 DeepSeek' },
       { val: 'groq', label: '⚡ Groq (Ultra Fast)' },
-      { val: 'vllm', label: '💻 vLLM / Local Server' },
       { val: 'anthropic', label: '🌐 Anthropic Proxy' }
     ];
     for (const opt of presetOptions) {
       const optionEl = presetSelect.createEl('option', { value: opt.val, text: opt.label });
       if (opt.val === preset) optionEl.selected = true;
     }
+
+    // (#59 P1) 샘플 모델 자동 추가 옵션 — 체크 시에만 프리셋 defaultModels를 주입
+    const sampleModelsGroup = presetGroup.createDiv({ cls: 'emily-form-checkbox-row' });
+    const sampleModelsToggle = new ToggleComponent(sampleModelsGroup);
+    let injectSampleModels = false;
+    sampleModelsGroup.createSpan({ text: '샘플 모델 자동 추가', cls: 'text-xs' });
+    sampleModelsToggle.setValue(injectSampleModels).onChange((val) => {
+      injectSampleModels = val;
+    });
+
     presetSelect.addEventListener('change', (e) => {
       preset = (e.target as HTMLSelectElement).value;
       const cfg = PRESET_CONFIGS[preset];
       if (cfg) {
-        baseUrl = cfg.baseUrl;
-        baseUrlInput.value = baseUrl;
-        apiType = cfg.apiType;
-        typeInput.value = apiType;
+        if (!isEdit) {
+          // 신규 등록 시에만 프리셋 기본값 자동완성 — 편집 모드에서는 사용자 입력값(baseUrl, id, name) 보존
+          baseUrl = cfg.baseUrl;
+          baseUrlInput.value = baseUrl;
+          apiType = cfg.apiType;
+          typeInput.value = apiType;
+        }
         keyInput.placeholder = cfg.keyPlaceholder;
 
         if (!isEdit) {
@@ -497,9 +475,9 @@ export class ProviderModal extends Modal {
         }
 
         const initialModels = this.provider?.models || (
-          PRESET_CONFIGS[preset]?.defaultModels?.length
+          injectSampleModels && PRESET_CONFIGS[preset]?.defaultModels?.length
             ? PRESET_CONFIGS[preset].defaultModels
-            : [{ id: 'auto', displayName: 'Default Auto', enabled: true }]
+            : []
         );
 
         const updatedProvider: AIProviderConfig = {

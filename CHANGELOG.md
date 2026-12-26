@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Added i18n keys (`fetchModelsBtn`, `fetchModelsTesting`, `fetchModelsSuccessNotice`, `fetchModelsFailNotice`, `fetchModelsEmptyNotice`) for ko/en.
   * Added `[TC-105]` integration test (105 tests).
 
+* **Provider Preset Cleanup & Optional Sample Models (#59 P1)**:
+  * Removed local-server-only presets (`ollama`, `lmstudio`, `vllm`) from the provider modal preset list — use **Custom (직접 설정)** with the new model auto-fetch instead (`providerModal.ts`).
+  * Preset `defaultModels` injection is now opt-in via a **샘플 모델 자동 추가 (Auto-add sample models)** toggle; new providers saved without it start with an empty model list instead of a forced `auto` placeholder model.
+  * Editing an existing provider and switching presets now preserves user-entered values (`baseUrl`, `id`, `name`); only the key placeholder hint updates.
+  * Added `[TC-106]` integration test (106 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.
