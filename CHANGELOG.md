@@ -26,6 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Added a hover hint on the locked ID field ("ID는 생성 후 변경할 수 없습니다.") (`providerModal.ts`).
   * Added `[TC-107]` integration test (107 tests).
 
+* **Provider Save Connection Verification Guard (#59 P3)**:
+  * Unified provider test results into the shared `plugin.providerTestResults` map so both the settings tab and `ProviderModal` can access test history (`main.ts`, `settingsTab.ts`).
+  * Saving a provider without a passing connection test now triggers a warning confirmation modal (`ProviderSaveConfirmModal`) with explicit options: **그래도 저장 (Save anyway)** or **취소 (Cancel)** (`providerModal.ts`).
+  * Added `[TC-108]` integration test (108 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.

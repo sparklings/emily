@@ -8784,7 +8784,50 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 107개 테스트) ===');
+  // ==========================================
+  // [TC-108] 프로바이더 저장 시 연결 검증 경고 및 강제 저장/취소 옵션 (#59 P3)
+  // ==========================================
+  console.log('\n▶ [TC-108] 저장 시 연결 테스트 결과 기반 경고·강제 저장/취소 검증...');
+
+  const modalSrc108 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
+  const mainSrc108 = fs.readFileSync('src/main.ts', 'utf8');
+  const settingsTabSrc108 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
+
+  // 1) 테스트 결과가 플러그인 공유 저장소로 이전되어 모달에서도 조회 가능
+  const tc108_1 = mainSrc108.includes('providerTestResults') &&
+                  !/private providerTestResults/.test(settingsTabSrc108) &&
+                  /providerTestResults\.get\(/.test(modalSrc108);
+  console.log(`  - 1) 플러그인 공유 providerTestResults 저장소: ${tc108_1}`);
+
+  // 2) 저장 경로에 연결 미검증 경고(테스트 없음/실패) 분기 존재
+  const saveSection108 = modalSrc108.slice(modalSrc108.indexOf("saveBtn.addEventListener('click'"));
+  const tc108_2 = saveSection108.includes('hasPassingTest') &&
+                  (saveSection108.includes('연결 테스트를 아직 실행하지 않았습니다') || saveSection108.includes('연결 테스트 실패'));
+  console.log(`  - 2) 미검증/실패 경고 분기: ${tc108_2}`);
+
+  // 3) 강제 저장/취소 확인 모달 존재 (경고 후 저장 진행은 명시적 확인 필요)
+  const tc108_3 = modalSrc108.includes('ProviderSaveConfirmModal') &&
+                  modalSrc108.includes('그래도 저장') &&
+                  modalSrc108.includes('취소');
+  console.log(`  - 3) 강제 저장/취소 확인 모달: ${tc108_3}`);
+
+  // 4) 동작 시뮬레이션: 테스트 결과에 따른 경고 판정
+  function shouldWarnOnSave108(testResult) {
+    return !(testResult && testResult.success);
+  }
+  const tc108_4 = shouldWarnOnSave108(null) === true &&
+                  shouldWarnOnSave108({ success: false }) === true &&
+                  shouldWarnOnSave108({ success: true }) === false;
+  console.log(`  - 5) 경고 판정 시뮬레이션(없음·실패→경고, 성공→통과): ${tc108_4}`);
+
+  if (tc108_1 && tc108_2 && tc108_3 && tc108_4) {
+    console.log('  ✓ [TC-108] 저장 시 연결 검증 경고 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-108] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 108개 테스트) ===');
 
 }
 

@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting, Notice, setIcon, SettingDefinitionItem, ToggleComponent } from 'obsidian';
+﻿import { App, PluginSettingTab, Setting, Notice, setIcon, SettingDefinitionItem, ToggleComponent } from 'obsidian';
 import type EmilyPlugin from '../main';
 import { getTranslation, getObsidianLanguage, getDefaultTargetLanguageName, getSourceLanguages, getSupportedLanguages, getLocalizedLanguageName, normalizeLanguageCode } from '../i18n';
 import { TranslationStrings } from '../i18n/types';
@@ -29,7 +29,6 @@ export class EmilySettingTab extends PluginSettingTab {
   private expandedProviderIds: Set<string> = new Set();
 
   private activeTab: 'providers' | 'translation' | 'proofreading' | 'general' = 'providers';
-  private providerTestResults: Map<string, { success: boolean; latencyMs: number; time: number }> = new Map();
 
   constructor(app: App, plugin: EmilyPlugin) {
     super(app, plugin);
@@ -671,7 +670,7 @@ export class EmilySettingTab extends PluginSettingTab {
     const rightCol = header.createDiv({ cls: 'emily-provider-header-right' });
 
     // Status badge (Health check result)
-    const testResult = this.providerTestResults.get(prov.id);
+    const testResult = this.plugin.providerTestResults.get(prov.id);
     const statusBadge = rightCol.createSpan({ cls: 'emily-badge' });
     if (testResult) {
       if (testResult.success) {
@@ -855,7 +854,7 @@ export class EmilySettingTab extends PluginSettingTab {
               prov.apiKey || '',
               prov.baseUrl
             );
-            this.providerTestResults.set(prov.id, {
+            this.plugin.providerTestResults.set(prov.id, {
               success: res.success,
               latencyMs: res.latencyMs,
               time: Date.now()
@@ -875,7 +874,7 @@ export class EmilySettingTab extends PluginSettingTab {
             }
           } catch (err: unknown) {
             const errMsg = err instanceof Error ? err.message : String(err);
-            this.providerTestResults.set(prov.id, {
+            this.plugin.providerTestResults.set(prov.id, {
               success: false,
               latencyMs: 0,
               time: Date.now()

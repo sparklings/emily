@@ -6,8 +6,7 @@ import { getTranslation } from '../i18n';
 /**
  * YOLO 스타일 AI 프로바이더 추가 및 편집 모달 (Compact 2-Column Grid + Collapsible Advanced Layout)
  */
-export class ProviderModal extends Modal {
-  private plugin: EmilyPlugin;
+export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
   private provider: AIProviderConfig | null;
   private onSaveCallback: (provider: AIProviderConfig) => void;
   private isAdvancedOpen: boolean = false;
@@ -496,38 +495,110 @@ export class ProviderModal extends Modal {
           streamingMode
         };
 
-        if (!this.plugin.settings.providers) {
-          this.plugin.settings.providers = [];
+        // (#59 P3) 저장 전 연결 검증: 테스트 결과가 없거나 실패한 경우 경고 표시 후
+        // [그래도 저장]/[취소] 선택 — 성공 이력이 있으면 바로 저장
+        const testResult = this.plugin.providerTestResults.get(cleanId);
+        const hasPassingTest = Boolean(testResult && testResult.success);
+        if (!hasPassingTest) {
+          const warnMessage = testResult
+            ? `이 프로바이더의 마지막 연결 테스트가 실패했습니다. 저장해도 번역·교열이 동작하지 않을 수 있습니다. 그래도 저장하시겠습니까?`
+            : '이 프로바이더는 연결 테스트를 아직 실행하지 않았습니다. 저장 후 설정 화면에서 [연결 테스트]를 실행해 주세요. 그래도 저장하시겠습니까?';
+          new ProviderSaveConfirmModal(this.app, warnMessage, () => {
+            void this.applyProviderSave(updatedProvider, isEdit, cleanId);
+          }).open();
+          return;
         }
 
-        if (isEdit) {
-          const idx = this.plugin.settings.providers.findIndex((p) => p.id === cleanId);
-          if (idx !== -1) {
-            this.plugin.settings.providers[idx] = updatedProvider;
-          } else {
-            this.plugin.settings.providers.push(updatedProvider);
-          }
-        } else {
-          // 중복 ID 방지
-          const exists = this.plugin.settings.providers.some((p) => p.id === cleanId);
-          if (exists) {
-            new Notice(`이미 존재하는 프로바이더 ID입니다: ${cleanId}`);
-            return;
-          }
-          this.plugin.settings.providers.push(updatedProvider);
-
-          // 첫 번째 프로바이더인 경우 자동 기본값 설정
-          if (!this.plugin.settings.defaultProviderId) {
-            this.plugin.settings.defaultProviderId = updatedProvider.id;
-          }
-        }
-
-        await this.plugin.saveSettings();
-        this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
-        new Notice(`✓ 프로바이더가 안전하게 저장되었습니다: ${updatedProvider.name}`);
-        this.onSaveCallback(updatedProvider);
-        this.close();
+        await this.applyProviderSave(updatedProvider, isEdit, cleanId);
       })();
+    });
+  }
+
+  /**
+   * (#59 P3) 검증된 프로바이더 구성을 설정에 반영하고 저장합니다.
+   */
+  private async applyProviderSave(
+    updatedProvider: AIProviderConfig,
+    isEdit: boolean,
+    cleanId: string
+  ): Promise<void> {
+    if (!this.plugin.settings.providers) {
+      this.plugin.settings.providers = [];
+    }
+
+    if (isEdit) {
+      const idx = this.plugin.settings.providers.findIndex((p) => p.id === cleanId);
+      if (idx !== -1) {
+        this.plugin.settings.providers[idx] = updatedProvider;
+      } else {
+        this.plugin.settings.providers.push(updatedProvider);
+      }
+    } else {
+      // 중복 ID 방지
+      const exists = this.plugin.settings.providers.some((p) => p.id === cleanId);
+      if (exists) {
+        new Notice(`이미 존재하는 프로바이더 ID입니다: ${cleanId}`);
+        return;
+      }
+      this.plugin.settings.providers.push(updatedProvider);
+
+      // 첫 번째 프로바이더인 경우 자동 기본값 설정
+      if (!this.plugin.settings.defaultProviderId) {
+        this.plugin.settings.defaultProviderId = updatedProvider.id;
+      }
+    }
+
+    await this.plugin.saveSettings();
+    this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
+    new Notice(`✓ 프로바이더가 안전하게 저장되었습니다: ${updatedProvider.name}`);
+    this.onSaveCallback(updatedProvider);
+    this.close();
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+/**
+ * (#59 P3) 프로바이더 저장 전 연결 검증 확인 모달.
+ * 연결 테스트 결과가 없거나 실패한 경우 경고를 표시하고,
+ * 사용자가 [그래도 저장]/[취소]를 명시적으로 선택하게 한다.
+ */
+export class ProviderSaveConfirmModal extends Modal {
+  private message: string;
+  private onConfirm: () => void;
+
+  constructor(app: App, message: string, onConfirm: () => void) {
+    super(app);
+    this.message = message;
+    this.onConfirm = onConfirm;
+  }
+
+  onOpen() {
+    this.titleEl.setText('⚠ 연결 검증 경고');
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl('p', {
+      text: this.message,
+      cls: 'text-sm'
+    });
+
+    const btnRow = contentEl.createDiv({ cls: 'emily-form-actions' });
+
+    const cancelBtn = btnRow.createEl('button', {
+      text: '취소',
+      cls: 'emily-btn-secondary text-xs'
+    });
+    cancelBtn.addEventListener('click', () => this.close());
+
+    const saveAnywayBtn = btnRow.createEl('button', {
+      text: '그래도 저장',
+      cls: 'emily-btn-cta text-xs'
+    });
+    saveAnywayBtn.addEventListener('click', () => {
+      this.close();
+      this.onConfirm();
     });
   }
 
