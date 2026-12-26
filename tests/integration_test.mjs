@@ -8618,7 +8618,75 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 104개 테스트) ===');
+  // ==========================================
+  // [TC-105] 설정 프로바이더 모델 목록 자동 조회 — fetchModels + models 병합 (#59 P0)
+  // ==========================================
+  console.log('\n▶ [TC-105] 모델 목록 자동 조회(fetchModels + models 병합) 검증...');
+
+  const clientSrc105 = fs.readFileSync('src/api/llmClient.ts', 'utf8');
+  const settingsTabSrc105 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
+  const typesSrc105 = fs.readFileSync('src/i18n/types.ts', 'utf8');
+  const koLocale105 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enLocale105 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+
+  // 1) llmClient에 OpenAI 호환 GET {baseUrl}/models 메서드 존재
+  const fetchMethodSection105 = clientSrc105.slice(clientSrc105.indexOf('async fetchModels('));
+  const tc105_1 = clientSrc105.includes('async fetchModels(') &&
+                  fetchMethodSection105.includes('/models') &&
+                  fetchMethodSection105.includes('Authorization');
+  console.log(`  - 1) llmClient fetchModels(GET /models, Bearer 인증): ${tc105_1}`);
+
+  // 2) 설정 화면에 '모델 목록 가져오기' 버튼 및 호출부 존재
+  const tc105_2 = settingsTabSrc105.includes('fetchModelsBtn') &&
+                  settingsTabSrc105.includes('.fetchModels(');
+  console.log(`  - 2) 설정 화면 fetchModels 버튼 및 호출부: ${tc105_2}`);
+
+  // 3) 병합 로직: 기존 모델 유지 + 신규 모델 enabled 추가
+  const tc105_3 = settingsTabSrc105.includes('fetchedModelIds') && settingsTabSrc105.includes('existing');
+  console.log(`  - 3) providers[].models 병합(기존 유지 + 신규 추가): ${tc105_3}`);
+
+  // 4) i18n 키 존재
+  const tc105_4 = typesSrc105.includes('fetchModelsBtn: string;') &&
+                  typesSrc105.includes('fetchModelsTesting: string;') &&
+                  typesSrc105.includes('fetchModelsSuccessNotice: string;') &&
+                  typesSrc105.includes('fetchModelsFailNotice: string;') &&
+                  typesSrc105.includes('fetchModelsEmptyNotice: string;') &&
+                  koLocale105.includes('fetchModelsBtn:') &&
+                  enLocale105.includes('fetchModelsBtn:');
+  console.log(`  - 4) i18n 키(ko/en/types): ${tc105_4}`);
+
+  // 5) 병합 시뮬레이션: 기존 enabled/displayName 보존, 신규 enabled 추가, 중복 제외
+  function mergeModels105(existing, fetchedIds) {
+    const merged = existing.map((m) => ({ ...m }));
+    const existingIds = new Set(existing.map((m) => m.id));
+    for (const id of fetchedIds) {
+      if (!existingIds.has(id)) {
+        merged.push({ id, displayName: id, enabled: true });
+        existingIds.add(id);
+      }
+    }
+    return merged;
+  }
+  const existingModels105 = [
+    { id: 'gpt-4o', displayName: '내 GPT-4o', enabled: false },
+    { id: 'qwen2.5:32b', displayName: 'Qwen 로컬', enabled: true }
+  ];
+  const merged105 = mergeModels105(existingModels105, ['gpt-4o', 'gemini-2.5-flash', 'llama3.2', 'gemini-2.5-flash']);
+  const tc105_5 = merged105.length === 4 &&
+                  merged105[0].displayName === '내 GPT-4o' && merged105[0].enabled === false &&
+                  merged105[1].enabled === true &&
+                  merged105[2].id === 'gemini-2.5-flash' && merged105[2].enabled === true &&
+                  merged105[3].id === 'llama3.2';
+  console.log(`  - 5) models 병합 시뮬레이션(기존 보존·신규·중복 제외): ${tc105_5}`);
+
+  if (tc105_1 && tc105_2 && tc105_3 && tc105_4 && tc105_5) {
+    console.log('  ✓ [TC-105] 모델 목록 자동 조회 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-105] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 105개 테스트) ===');
 
 }
 

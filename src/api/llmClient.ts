@@ -501,6 +501,58 @@ export class LLMProxyClient {
   }
 
   /**
+   * OpenAI 호환 GET {baseUrl}/models 호출로 사용 가능한 모델 ID 목록을 조회합니다.
+   * (#59 P0) 설정 화면의 '모델 목록 가져오기' 버튼에서 사용되며, 성공 시 모델 ID
+   * 문자열 배열을, 실패 시 오류 메시지를 반환합니다.
+   */
+  async fetchModels(
+    baseUrl: string,
+    apiKey?: string,
+    signal?: AbortSignal
+  ): Promise<{ success: boolean; modelIds: string[]; error?: string }> {
+    const effectiveUrl = (baseUrl || this.config?.baseUrl || '').replace(/\/+$/, '');
+    if (!effectiveUrl) {
+      return { success: false, modelIds: [], error: 'Not configured' };
+    }
+
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+      const effectiveKey = apiKey ?? this.config?.apiKey;
+      if (effectiveKey) {
+        headers['Authorization'] = `Bearer ${effectiveKey}`;
+      }
+
+      const response: RequestUrlResponse = await requestUrl({
+        url: `${effectiveUrl}/models`,
+        method: 'GET',
+        headers,
+        throw: false
+      });
+
+      if (response.status < 200 || response.status >= 300) {
+        return {
+          success: false,
+          modelIds: [],
+          error: `HTTP ${response.status}`
+        };
+      }
+
+      const json = response.json as { data?: Array<{ id?: string }>; id?: string } | null;
+      const entries = Array.isArray(json?.data) ? json.data : (json && typeof json === 'object' ? [json] : []);
+      const modelIds = entries
+        .map((entry) => (entry && typeof entry.id === 'string' ? entry.id : ''))
+        .filter((id) => id.length > 0);
+
+      return { success: true, modelIds };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      return { success: false, modelIds: [], error: errorMsg };
+    }
+  }
+
+  /**
    * OpenAI 호환 엔드포인트(/chat/completions)로 챗 완성 요청을 전송합니다.
    */
   async chatCompletion(

@@ -129,6 +129,11 @@ export interface TranslationStrings {
     connectivityTesting: string;
     connectivitySuccessNotice: string;
     connectivityFailedNotice: string;
+    fetchModelsBtn: string;
+    fetchModelsTesting: string;
+    fetchModelsSuccessNotice: string;
+    fetchModelsFailNotice: string;
+    fetchModelsEmptyNotice: string;
     addChatModelBtn: string;
     editChatModelBtn: string;
     deleteChatModelBtn: string;

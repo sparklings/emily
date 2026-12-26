@@ -784,6 +784,59 @@ export class EmilySettingTab extends PluginSettingTab {
         }).open();
       });
 
+      // (#59 P0) 서버에서 사용 가능한 모델 목록을 자동 조회해 등록 모델에 병합
+      const fetchModelsBtn = actionRow.createEl('button', {
+        text: t.settings.fetchModelsBtn,
+        cls: 'emily-btn-secondary text-xs'
+      });
+      fetchModelsBtn.addEventListener('click', () => {
+        void (async () => {
+          fetchModelsBtn.disabled = true;
+          fetchModelsBtn.setText(t.settings.fetchModelsTesting);
+          try {
+            const client = this.plugin.getLLMClient();
+            const res = await client.fetchModels(prov.baseUrl, prov.apiKey);
+            if (!res.success) {
+              new Notice(`${t.settings.fetchModelsFailNotice}${res.error ? ` (${res.error})` : ''}`);
+              return;
+            }
+            if (res.modelIds.length === 0) {
+              new Notice(t.settings.fetchModelsEmptyNotice);
+              return;
+            }
+
+            // 병합: 기존 등록 모델(displayName·enabled 사용자 설정)은 유지하고,
+            // 서버에만 존재하는 신규 모델을 enabled 상태로 추가
+            const existing = prov.models || [];
+            const existingIds = new Set(existing.map((m) => m.id));
+            const fetchedModelIds: string[] = [];
+            for (const id of res.modelIds) {
+              if (!existingIds.has(id)) {
+                existing.push({ id, displayName: id, enabled: true });
+                fetchedModelIds.push(id);
+              }
+            }
+            prov.models = existing;
+
+            if (fetchedModelIds.length === 0) {
+              new Notice(t.settings.fetchModelsEmptyNotice);
+              return;
+            }
+
+            await this.plugin.saveSettings();
+            this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
+            new Notice(t.settings.fetchModelsSuccessNotice.replace('{count}', String(fetchedModelIds.length)));
+            this.renderSettings(this.containerEl);
+          } catch (err: unknown) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            new Notice(`${t.settings.fetchModelsFailNotice}${errMsg}`);
+          } finally {
+            fetchModelsBtn.disabled = false;
+            fetchModelsBtn.setText(t.settings.fetchModelsBtn);
+          }
+        })();
+      });
+
       // Inline test result box
       const testResultEl = body.createDiv({ cls: 'emily-test-result-box' });
 

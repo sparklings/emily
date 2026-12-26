@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Improved
+* **Provider Model Auto-Fetch (#59 P0)**:
+  * Added `LLMProxyClient.fetchModels(baseUrl, apiKey)` — an OpenAI-compatible `GET {baseUrl}/models` call that returns the server's available model IDs (`llmClient.ts`).
+  * Provider accordion in settings now offers a **[모델 목록 가져오기 / Fetch model list]** button: it queries the endpoint and merges newly discovered models into `providers[].models` (existing models keep their display names and enabled state; new ones are added enabled), with success/failure/empty `Notice` feedback — no more typing model IDs by hand (`settingsTab.ts`).
+  * Added i18n keys (`fetchModelsBtn`, `fetchModelsTesting`, `fetchModelsSuccessNotice`, `fetchModelsFailNotice`, `fetchModelsEmptyNotice`) for ko/en.
+  * Added `[TC-105]` integration test (105 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.
