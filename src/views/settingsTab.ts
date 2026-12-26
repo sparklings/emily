@@ -788,6 +788,48 @@ export class EmilySettingTab extends PluginSettingTab {
         text: t.settings.fetchModelsBtn,
         cls: 'emily-btn-secondary text-xs'
       });
+
+      // (#59 P4) 등록된 모델 전체를 일괄 활성화·비활성화하는 버튼
+      const batchEnableModelsBtn = actionRow.createEl('button', {
+        text: '모두 활성화',
+        cls: 'emily-btn-secondary text-xs'
+      });
+      batchEnableModelsBtn.addEventListener('click', () => {
+        void (async () => {
+          if ((prov.models || []).length === 0) {
+            new Notice('등록된 모델이 없습니다. 먼저 모델을 등록해 주세요.');
+            return;
+          }
+          for (const m of prov.models) {
+            m.enabled = true;
+          }
+          await this.plugin.saveSettings();
+          this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
+          new Notice(`모든 모델을 활성화했습니다: ${prov.name}`);
+          this.renderSettings(this.containerEl);
+        })();
+      });
+
+      const batchDisableModelsBtn = actionRow.createEl('button', {
+        text: '모두 비활성화',
+        cls: 'emily-btn-secondary text-xs'
+      });
+      batchDisableModelsBtn.addEventListener('click', () => {
+        void (async () => {
+          if ((prov.models || []).length === 0) {
+            new Notice('등록된 모델이 없습니다. 먼저 모델을 등록해 주세요.');
+            return;
+          }
+          for (const m of prov.models) {
+            m.enabled = false;
+          }
+          await this.plugin.saveSettings();
+          this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
+          new Notice(`모든 모델을 비활성화했습니다: ${prov.name}`);
+          this.renderSettings(this.containerEl);
+        })();
+      });
+
       fetchModelsBtn.addEventListener('click', () => {
         void (async () => {
           fetchModelsBtn.disabled = true;
@@ -803,7 +845,6 @@ export class EmilySettingTab extends PluginSettingTab {
               new Notice(t.settings.fetchModelsEmptyNotice);
               return;
             }
-
             // 병합: 기존 등록 모델(displayName·enabled 사용자 설정)은 유지하고,
             // 서버에만 존재하는 신규 모델을 enabled 상태로 추가
             const existing = prov.models || [];

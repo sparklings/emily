@@ -31,6 +31,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Saving a provider without a passing connection test now triggers a warning confirmation modal (`ProviderSaveConfirmModal`) with explicit options: **그래도 저장 (Save anyway)** or **취소 (Cancel)** (`providerModal.ts`).
   * Added `[TC-108]` integration test (108 tests).
 
+* **Batch Model Enable/Disable Buttons (#59 P4)**:
+  * Added **모두 활성화 (Enable all)** and **모두 비활성화 (Disable all)** buttons to the provider action row, toggling every registered chat model's `enabled` state at once with save, client refresh, and re-render; an empty model list is guarded with a notice (`settingsTab.ts`).
+  * Added `[TC-109]` integration test (109 tests).
+
+* **FreeLLMAPI Dedicated Model List Endpoint (#59 P5)**:
+  * `fetchModels` now detects FreeLLMAPI endpoints via the unified key prefix (`freellmapi-`) or the default port pattern (`:3001`) and uses the dedicated filter `GET /models?available=true` to list only models that can actually serve a request right now, falling back to the plain `GET /models` for older server versions (`llmClient.ts`).
+  * Added `[TC-110]` integration test (110 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.

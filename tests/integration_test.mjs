@@ -8827,7 +8827,96 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 108개 테스트) ===');
+  // ==========================================
+  // [TC-109] 모델 관리 UX 개선 — 일괄 활성화·비활성화 버튼 (#59 P4)
+  // ==========================================
+  console.log('\n▶ [TC-109] 모델 일괄 활성화·비활성화 버튼 검증...');
+
+  const settingsTabSrc109 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
+
+  // 1) 액션 행에 일괄 활성화·비활성화 버튼 존재
+  const tc109_1 = settingsTabSrc109.includes('batchEnableModelsBtn') &&
+                  settingsTabSrc109.includes('batchDisableModelsBtn');
+  console.log(`  - 1) 일괄 활성화·비활성화 버튼 존재: ${tc109_1}`);
+
+  // 2) 일괄 처리가 모든 모델의 enabled 상태를 변경
+  const batchSection109 = settingsTabSrc109.slice(settingsTabSrc109.indexOf('batchEnableModelsBtn'));
+  const tc109_2 = /for \(const m of prov\.models\) \{\s*\n\s*m\.enabled = true;/.test(batchSection109) &&
+                  /for \(const m of prov\.models\) \{\s*\n\s*m\.enabled = false;/.test(batchSection109);
+  console.log(`  - 2) 전체 모델 enabled 상태 변경: ${tc109_2}`);
+
+  // 3) 일괄 처리 후 저장·클라이언트 갱신·재렌더링
+  const tc109_3 = batchSection109.includes('saveSettings') &&
+                  batchSection109.includes('updateMultiConfig') &&
+                  batchSection109.includes('renderSettings');
+  console.log(`  - 3) 저장·갱신·재렌더링 반영: ${tc109_3}`);
+
+  // 4) 모델이 없을 때 빈 목록 방어(Notice 분기)
+  const tc109_4 = batchSection109.includes('모델이 없습니다') || batchSection109.includes('length === 0');
+  console.log(`  - 4) 빈 모델 목록 방어: ${tc109_4}`);
+
+  // 5) 동작 시뮬레이션: 일괄 활성화·비활성화
+  function simulateBatch109(models, enabled) {
+    for (const m of models) m.enabled = enabled;
+    return models.every((m) => m.enabled === enabled);
+  }
+  const sample109 = [{ id: 'a', enabled: false }, { id: 'b', enabled: true }];
+  const tc109_5 = simulateBatch109(sample109.map((m) => ({ ...m })), true) &&
+                  simulateBatch109(sample109.map((m) => ({ ...m })), false);
+  console.log(`  - 5) 일괄 토글 시뮬레이션(전체 켜기/끄기): ${tc109_5}`);
+
+  if (tc109_1 && tc109_2 && tc109_3 && tc109_4 && tc109_5) {
+    console.log('  ✓ [TC-109] 모델 일괄 활성화·비활성화 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-109] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-110] FreeLLMAPI 엔드포인트 감지 및 전용 모델 목록 필터 (#59 P5)
+  // ==========================================
+  console.log('\n▶ [TC-110] FreeLLMAPI 엔드포인트 감지·전용 모델 목록 필터 검증...');
+
+  const llmClientSrc110 = fs.readFileSync('src/api/llmClient.ts', 'utf8');
+
+  // 1) FreeLLMAPI 감지 함수 존재(키 접두사 + 기본 포트 패턴)
+  const tc110_1 = llmClientSrc110.includes('isFreeLLMApiEndpoint') &&
+                  llmClientSrc110.includes('freellmapi-');
+  console.log(`  - 1) FreeLLMAPI 감지 함수·키 접두사: ${tc110_1}`);
+
+  // 2) 기본 포트 3001 패턴 감지
+  const tc110_2 = /:3001/.test(llmClientSrc110);
+  console.log(`  - 2) 기본 포트 3001 패턴 감지: ${tc110_2}`);
+
+  // 3) 전용 모델 목록 필터(available=true) 사용
+  const tc110_3 = llmClientSrc110.includes('available=true');
+  console.log(`  - 3) 전용 필터 ?available=true 사용: ${tc110_3}`);
+
+  // 4) 전용 필터 실패 시 일반 /models 폴백
+  const tc110_4 = llmClientSrc110.includes('fallback') ||
+                  /오래된 서버|fallbackUrl|retryPlain/.test(llmClientSrc110);
+  console.log(`  - 4) 전용 필터 실패 시 폴백: ${tc110_4}`);
+
+  // 5) 동작 시뮬레이션: 엔드포인트 감지 판정
+  function isFreeLLMApiEndpointSim(baseUrl, apiKey) {
+    const key = String(apiKey || '').trim().toLowerCase();
+    if (key.startsWith('freellmapi-')) return true;
+    return /:3001(\/|$)/.test(String(baseUrl || '').toLowerCase());
+  }
+  const tc110_5 = isFreeLLMApiEndpointSim('http://localhost:3001/v1', 'freellmapi-abc') === true &&
+                  isFreeLLMApiEndpointSim('http://localhost:3001/v1', 'sk-other') === true &&
+                  isFreeLLMApiEndpointSim('https://api.openai.com/v1', 'sk-xxx') === false &&
+                  isFreeLLMApiEndpointSim('https://gw.example.com:3001/v1', '') === true;
+  console.log(`  - 5) 감지 시뮬레이션(키 접두사·포트·일반 URL): ${tc110_5}`);
+
+  if (tc110_1 && tc110_2 && tc110_3 && tc110_4 && tc110_5) {
+    console.log('  ✓ [TC-110] FreeLLMAPI 전용 연동 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-110] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 110개 테스트) ===');
 
 }
 

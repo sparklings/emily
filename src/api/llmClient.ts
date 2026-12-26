@@ -501,9 +501,23 @@ export class LLMProxyClient {
   }
 
   /**
+   * (#59 P5) FreeLLMAPI 엔드포인트 여부를 감지합니다.
+   * 통합 인증 키 접두사(`freellmapi-`) 또는 기본 포트(3001) 패턴으로 판별하며,
+   * 감지 시 전용 모델 목록 필터(`?available=true`)를 사용해 현재 호출 가능한
+   * 모델만 조회합니다.
+   */
+  private isFreeLLMApiEndpoint(baseUrl: string, apiKey?: string): boolean {
+    const key = String(apiKey ?? '').trim().toLowerCase();
+    if (key.startsWith('freellmapi-')) return true;
+    return /:3001(\/|$)/.test(String(baseUrl || '').toLowerCase());
+  }
+
+  /**
    * OpenAI 호환 GET {baseUrl}/models 호출로 사용 가능한 모델 ID 목록을 조회합니다.
    * (#59 P0) 설정 화면의 '모델 목록 가져오기' 버튼에서 사용되며, 성공 시 모델 ID
    * 문자열 배열을, 실패 시 오류 메시지를 반환합니다.
+   * (#59 P5) FreeLLMAPI 엔드포인트 감지 시 전용 필터 `?available=true`를 붙여
+   * 현재 실제 호출 가능한 모델만 조회하고, 실패하면 일반 /models로 폴백합니다.
    */
   async fetchModels(
     baseUrl: string,
@@ -515,41 +529,54 @@ export class LLMProxyClient {
       return { success: false, modelIds: [], error: 'Not configured' };
     }
 
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json'
-      };
-      const effectiveKey = apiKey ?? this.config?.apiKey;
-      if (effectiveKey) {
-        headers['Authorization'] = `Bearer ${effectiveKey}`;
-      }
+    const isFreeLLM = this.isFreeLLMApiEndpoint(effectiveUrl, apiKey);
+    const primaryUrl = isFreeLLM ? `${effectiveUrl}/models?available=true` : `${effectiveUrl}/models`;
 
-      const response: RequestUrlResponse = await requestUrl({
-        url: `${effectiveUrl}/models`,
-        method: 'GET',
-        headers,
-        throw: false
-      });
-
-      if (response.status < 200 || response.status >= 300) {
-        return {
-          success: false,
-          modelIds: [],
-          error: `HTTP ${response.status}`
+    const requestModelList = async (url: string): Promise<{ success: boolean; modelIds: string[]; error?: string }> => {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json'
         };
+        const effectiveKey = apiKey ?? this.config?.apiKey;
+        if (effectiveKey) {
+          headers['Authorization'] = `Bearer ${effectiveKey}`;
+        }
+
+        const response: RequestUrlResponse = await requestUrl({
+          url,
+          method: 'GET',
+          headers,
+          throw: false
+        });
+
+        if (response.status < 200 || response.status >= 300) {
+          return {
+            success: false,
+            modelIds: [],
+            error: `HTTP ${response.status}`
+          };
+        }
+
+        const json = response.json as { data?: Array<{ id?: string }>; id?: string } | null;
+        const entries = Array.isArray(json?.data) ? json.data : (json && typeof json === 'object' ? [json] : []);
+        const modelIds = entries
+          .map((entry) => (entry && typeof entry.id === 'string' ? entry.id : ''))
+          .filter((id) => id.length > 0);
+
+        return { success: true, modelIds };
+      } catch (err: unknown) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        return { success: false, modelIds: [], error: errorMsg };
       }
+    };
 
-      const json = response.json as { data?: Array<{ id?: string }>; id?: string } | null;
-      const entries = Array.isArray(json?.data) ? json.data : (json && typeof json === 'object' ? [json] : []);
-      const modelIds = entries
-        .map((entry) => (entry && typeof entry.id === 'string' ? entry.id : ''))
-        .filter((id) => id.length > 0);
+    const primary = await requestModelList(primaryUrl);
 
-      return { success: true, modelIds };
-    } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      return { success: false, modelIds: [], error: errorMsg };
+    // (#59 P5) FreeLLMAPI 전용 필터 호출이 실패하면(오래된 서버 버전 등) 일반 /models로 폴백
+    if (isFreeLLM && !primary.success && primaryUrl !== `${effectiveUrl}/models`) {
+      return await requestModelList(`${effectiveUrl}/models`);
     }
+    return primary;
   }
 
   /**
