@@ -8793,37 +8793,28 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
   const mainSrc108 = fs.readFileSync('src/main.ts', 'utf8');
   const settingsTabSrc108 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
 
-  // 1) 테스트 결과가 플러그인 공유 저장소로 이전되어 모달에서도 조회 가능
+  // (#66) 강제 연결 검증 제거됨에 따라 TC-108을 대체 검증으로 변경
+  // 1) 테스트 결과가 플러그인 공유 저장소로 유지
   const tc108_1 = mainSrc108.includes('providerTestResults') &&
-                  !/private providerTestResults/.test(settingsTabSrc108) &&
-                  /providerTestResults\.get\(/.test(modalSrc108);
-  console.log(`  - 1) 플러그인 공유 providerTestResults 저장소: ${tc108_1}`);
+                  !/private providerTestResults/.test(settingsTabSrc108);
+  console.log(`  - 1) 플러그인 공유 providerTestResults 저장소 유지: ${tc108_1}`);
 
-  // 2) 저장 경로에 연결 미검증 경고(테스트 없음/실패) 분기 존재
-  const saveSection108 = modalSrc108.slice(modalSrc108.indexOf("saveBtn.addEventListener('click'"));
-  const tc108_2 = saveSection108.includes('hasPassingTest') &&
-                  (saveSection108.includes('saveConfirmNotTested') || saveSection108.includes('saveConfirmTestFailed'));
-  console.log(`  - 2) 미검증/실패 경고 분기: ${tc108_2}`);
+  // 2) 저장 경로에서 강제 검증 분기가 제거되어 즉시 저장됨
+  const tc108_2 = modalSrc108.includes('applyProviderSave') &&
+                  !modalSrc108.includes('hasPassingTest');
+  console.log(`  - 2) 강제 검증 분기 제거 및 즉시 저장: ${tc108_2}`);
 
-  // 3) 강제 저장/취소 확인 모달 존재 (경고 후 저장 진행은 명시적 확인 필요)
-  const koSrc108 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
-  const tc108_3 = modalSrc108.includes('ProviderSaveConfirmModal') &&
-                  modalSrc108.includes('saveConfirmSaveAnyway') &&
-                  koSrc108.includes('그래도 저장') &&
-                  koSrc108.includes("saveConfirmCancel: '취소'");
-  console.log(`  - 3) 강제 저장/취소 확인 모달: ${tc108_3}`);
+  // 3) 자율적 연결 테스트 실행 버튼 유지 확인 (사용자가 필요할 때 직접 실행)
+  const settingsTabSrc108b = settingsTabSrc108;
+  const tc108_3 = settingsTabSrc108b.includes('Connectivity Test') || settingsTabSrc108b.includes('testProvider');
+  console.log(`  - 3) 자율 연결 테스트 버튼 유지: ${tc108_3}`);
 
-  // 4) 동작 시뮬레이션: 테스트 결과에 따른 경고 판정
-  function shouldWarnOnSave108(testResult) {
-    return !(testResult && testResult.success);
-  }
-  const tc108_4 = shouldWarnOnSave108(null) === true &&
-                  shouldWarnOnSave108({ success: false }) === true &&
-                  shouldWarnOnSave108({ success: true }) === false;
-  console.log(`  - 5) 경고 판정 시뮬레이션(없음·실패→경고, 성공→통과): ${tc108_4}`);
+  // 4) 모달 저장 흐름에 applyProviderSave 직접 호출 존재
+  const tc108_4 = modalSrc108.includes('await this.applyProviderSave(updatedProvider, isEdit, cleanId);');
+  console.log(`  - 4) 직접 저장 호출: ${tc108_4}`);
 
   if (tc108_1 && tc108_2 && tc108_3 && tc108_4) {
-    console.log('  ✓ [TC-108] 저장 시 연결 검증 경고 100% 검증 완료');
+    console.log('  ✓ [TC-108] 강제 검증 제거 및 자율 테스트 전환 검증 완료');
   } else {
     console.error('  ✗ [TC-108] 검증 실패');
     process.exitCode = 1;
@@ -9046,7 +9037,57 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 113개 테스트) ===');
+  // ==========================================
+  // [TC-116] 프로바이더 설정 모달 UI 정제 검증 (#64)
+  // ==========================================
+  console.log('\n▶ [TC-116] 프로바이더 설정 모달 UI 정제 검증...');
+
+  const modalSrc116 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
+
+  // 1) API type 입력 필드 읽기 전용 처리
+  const tc116_1 = /typeInput[\s\S]{0,200}readonly: 'true'/.test(modalSrc116);
+  console.log(`  - 1) API type 입력 필드 Readonly: ${tc116_1}`);
+
+  // 2) 샘플 모델 토글 레이블이 label 요소 + 전용 클래스로 정렬됨
+  const tc116_2 = modalSrc116.includes('emily-checkbox-label') &&
+                  /sampleModelsGroup\.createEl\('label'/.test(modalSrc116);
+  console.log(`  - 2) 샘플 모델 토글 레이블 Label 구조: ${tc116_2}`);
+
+  // 3) 새 사용자 정의 헤더 추가 버튼 존재 확인
+  const tc116_3 = modalSrc116.includes('emily-custom-headers-section');
+  console.log(`  - 3) 사용자 정의 헤더 섹션 존재: ${tc116_3}`);
+
+  if (tc116_1 && tc116_2 && tc116_3) {
+    console.log('  ✓ [TC-116] UI 정제 검증 완료 (헤더 타이포그래피 정리는 #64 잔여)');
+  } else {
+    console.error('  ✗ [TC-116] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  // ==========================================
+  // [TC-117] 프로바이더 등록 시 강제 연결 테스트 제거 검증 (#66)
+  // ==========================================
+  console.log('\n▶ [TC-117] 프로바이더 등록 시 강제 연결 테스트 제거 검증...');
+
+  const modalSrc117 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
+
+  // 1) if (!hasPassingTest) 블록 및 ProviderSaveConfirmModal 호출이 제거되었는지 확인
+  const tc117_1 = !modalSrc117.includes('if (!hasPassingTest)') &&
+                  !modalSrc117.includes('new ProviderSaveConfirmModal');
+  console.log(`  - 1) 강제 검증 로직 제거 확인: ${tc117_1}`);
+
+  // 2) applyProviderSave가 조건문 없이 직접 호출되는지 확인
+  const tc117_2 = modalSrc117.includes('await this.applyProviderSave(updatedProvider, isEdit, cleanId);');
+  console.log(`  - 2) 직접 저장 호출 확인: ${tc117_2}`);
+
+  if (tc117_1 && tc117_2) {
+    console.log('  ✓ [TC-117] 강제 연결 테스트 제거 검증 완료');
+  } else {
+    console.error('  ✗ [TC-117] 검증 실패: 강제 연결 테스트 로직이 남아있습니다.');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 115개 테스트) ===');
 
 }
 

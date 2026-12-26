@@ -155,7 +155,14 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     const sampleModelsGroup = presetGroup.createDiv({ cls: 'emily-form-checkbox-row' });
     const sampleModelsToggle = new ToggleComponent(sampleModelsGroup);
     let injectSampleModels = false;
-    sampleModelsGroup.createSpan({ text: t.settings.sampleModelsToggleLabel, cls: 'text-xs' });
+    const sampleLabel = sampleModelsGroup.createEl('label', {
+      text: t.settings.sampleModelsToggleLabel,
+      cls: 'emily-checkbox-label'
+    });
+    sampleLabel.addEventListener('click', () => {
+      injectSampleModels = !injectSampleModels;
+      sampleModelsToggle.setValue(injectSampleModels);
+    });
     sampleModelsToggle.setValue(injectSampleModels).onChange((val) => {
       injectSampleModels = val;
     });
@@ -191,13 +198,11 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     typeGroup.createEl('label', { text: 'API type *', cls: 'emily-form-label' });
     const typeInput = typeGroup.createEl('input', {
       type: 'text',
-      cls: 'emily-form-input font-mono',
+      cls: 'emily-form-input font-mono is-disabled',
       value: apiType,
-      attr: { placeholder: 'OpenAI-compatible' }
+      attr: { placeholder: 'OpenAI-compatible', readonly: 'true' }
     });
-    typeInput.addEventListener('input', (e) => {
-      apiType = (e.target as HTMLInputElement).value.trim();
-    });
+    // API Type은 프리셋에 따라 결정되므로 수동 편집 방지 (#64)
 
     // 4. Row 3: Base URL * (Full Width)
     // URL 스킴은 소문자 표기가 올바르므로 sentence-case 검사 대상 리터럴이 아닌 상수로 관리
@@ -433,32 +438,8 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
           streamingMode
         };
 
-        // (#59 P3) 저장 전 연결 검증: 테스트 결과가 없거나 실패한 경우 경고 표시 후
-        // [그래도 저장]/[취소] 선택 — 성공 이력이 있으면 바로 저장.
-        // (#61) 테스트 시점 이후 baseUrl·apiKey가 변경되면 이전 결과는 무효로 보고 재경고.
-        const testResult = this.plugin.providerTestResults.get(cleanId);
-        const hasPassingTest = Boolean(
-          testResult &&
-          testResult.success &&
-          !this.isTestResultStale(testResult, cleanBaseUrl, apiKey.trim())
-        );
-        if (!hasPassingTest) {
-          // (#61) 테스트 시점 이후 설정이 변경되면 이전 실패/미테스트 결과로 재경고
-          const isStaleOrChanged = testResult && this.isTestResultStale(testResult, cleanBaseUrl, apiKey.trim());
-          const warnMessage = testResult && !isStaleOrChanged
-            ? t.settings.saveConfirmTestFailed
-            : t.settings.saveConfirmNotTested;
-          new ProviderSaveConfirmModal(this.app, {
-            title: t.settings.saveConfirmTitle,
-            message: warnMessage,
-            confirmLabel: t.settings.saveConfirmSaveAnyway,
-            cancelLabel: t.settings.saveConfirmCancel
-          }, () => {
-            void this.applyProviderSave(updatedProvider, isEdit, cleanId);
-          }).open();
-          return;
-        }
-
+        // (#66) 저장 전 강제 연결 검증 제거: 등록 절차 간소화 및 UX 개선
+        // 테스트 결과와 관계없이 즉시 저장 진행.
         await this.applyProviderSave(updatedProvider, isEdit, cleanId);
       })();
     });
