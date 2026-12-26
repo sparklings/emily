@@ -90,12 +90,17 @@ Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
 ## Latest Release Information (v1.2.3)
 
 **Unreleased (develop)**:
+* **프로바이더 등록 절차 간소화 (#66)**: 등록 시 강제 연결 검증 경고 모달 제거 — 즉시 저장, 연결 테스트는 필요 시 선택적으로 실행.
+* **프로바이더 모달 UI 정제 (#64)**: API type 읽기 전용 처리, 샘플 모델 자동 추가 토글 레이블 정렬 (사용자 정의 헤더 여백 정리 잔여).
+* **설정 UI 다국어화 (#63)**: 프로바이더 모달 레이블 `t.settings.*` 키화(ko/en), 괄호 병기·불필요 설명 제거.
+* **프로바이더 삭제 시 테스트 결과 정리 (#61 Minor 4)**: `providerTestResults` 잔존 기록 제거로 가드 우회 방지.
 * **LLM 요청 안정성 (#44)**: 30초 요청 타임아웃 상시 적용, 2xx 비-JSON 응답 파싱 보호, abort 리스너·타이머 정리.
 * **수동 기기 식별자 로컬 전용 저장 (#43)**: `currentDeviceHostname`을 볼트 밖 `~/.assistant-emily-device.json`으로 이전(1회성 마이그레이션), 동기화 재유입 차단.
 * **LLM 키·엔드포인트 원자적 해석 (#42)**: `testProvider` config 경쟁 상태 제거(`endpointOverride`), 유효 키·URL 선출 원자화, 후보 키 오염 제거.
 * **결과 적용 정합성 (#41)**: 적용 시점 좌표 검증·재탐색, `replaceRange` 전환, approved 조건 통일.
 * **번역 엔진 경미 결함 (#57)**: 파일 접미사 오탐, 언어코드 화이트리스트 정규화, 재시도 메타데이터 불일치, 교정 필터 생략 수정.
 * **대용량 청크 재시도 (#58)**: 502/통신 장애 지수 백오프 자동 재시도 및 청크 스로틀링 방어.
+* **통합 테스트**: `npm test` 115개 테스트 모두 통과 (`tsc --noEmit`·`eslint src/` 포함).
 
 * **Security & Release Provenance (#33)**:
   * Hardened `navigator.clipboard.writeText()` with explicit `try/catch` error handling and documented write-only clipboard usage (`readText` never called) in [SECURITY.md](SECURITY.md).

@@ -46,9 +46,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Added `[TC-111]` integration test (111 tests).
 
 * **Preset Minimization & FreeLLMAPI Dedicated Preset (#61 Refinement)**:
-  * Minimized provider presets to 3 essential options: `Custom`, `FreeLLMAPI (Dedicated)`, and `OpenRouter (Multi-Model)` (removed OpenAI, Gemini, DeepSeek, Groq, Anthropic).
+  * Minimized provider presets to 2 essential options: `FreeLLMAPI (Dedicated)` (default) and `OpenAI-compatible / Custom` (removed OpenAI, Gemini, DeepSeek, Groq, Anthropic, OpenRouter, Ollama, LM Studio, vLLM presets).
   * Set `freellmapi` as the default preset with `http://localhost:3001/v1` base URL for new providers (`providerModal.ts`).
   * Added `[TC-112]` integration test (112 tests).
+
+* **Provider Settings i18n & Label Simplification (#63)**:
+  * Replaced hard-coded provider modal labels with `t.settings.*` i18n keys (`displayName`, `providerPreset`, `apiKey`, `streamingMode`, `noStainlessHeaders`, etc.) across `types.ts`/`ko.ts`/`en.ts`, removing parenthetical bilingual labels and redundant helper text.
+  * Recorded `[TC-114]` coverage inside the integration suite.
+
+* **Provider Delete Test-Result Cleanup (#61 Minor 4)**:
+  * Deleting a provider now also removes its entry from `plugin.providerTestResults`, preventing stale passing-test records from bypassing connection-verification guards if the same provider ID is recreated later (`settingsTab.ts`).
+  * Added `[TC-115]` integration test.
+
+* **Provider Modal UI Refinement (#64)**:
+  * `API type` is now read-only (`readonly` + `is-disabled`) because it is determined by the selected preset (`providerModal.ts`).
+  * The sample-models auto-add toggle label is now a semantic `<label class="emily-checkbox-label">` that also toggles the switch on click (TC-116).
+  * Remaining item tracked in issue #64: custom headers section typography/whitespace polishing.
+
+* **Streamlined Provider Registration — Immediate Save Without Forced Connection Test (#66)**:
+  * Removed the save-time connection-verification warning modal (`ProviderSaveConfirmModal` guard); saving a provider now completes immediately regardless of test history.
+  * Connection testing remains available as an optional user-initiated action from the provider settings (`Connectivity Test`), not a prerequisite for registration.
+  * Updated `[TC-108]` and added `[TC-117]`; integration suite now covers **115 tests**.
 
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
