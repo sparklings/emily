@@ -134,18 +134,7 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
         baseUrl: 'http://localhost:3001/v1',
         apiType: 'OpenAI-compatible',
         keyPlaceholder: 'freellmapi-...',
-        defaultModels: [] // 서버 동기화 위주로 변경
-      },
-      openrouter: {
-        defaultId: 'openrouter',
-        defaultName: 'OpenRouter AI',
-        baseUrl: 'https://openrouter.ai/api/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: 'sk-or-v1-...',
-        defaultModels: [
-          { id: 'anthropic/claude-3.5-sonnet', displayName: 'Claude 3.5 Sonnet', enabled: true },
-          { id: 'deepseek/deepseek-chat', displayName: 'DeepSeek V3', enabled: true }
-        ]
+        defaultModels: []
       }
     };
 
@@ -154,9 +143,8 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     presetGroup.createEl('label', { text: 'Provider preset (원클릭 자동완성) *', cls: 'emily-form-label' });
     const presetSelect = presetGroup.createEl('select', { cls: 'emily-form-select dropdown' });
     const presetOptions = [
-      { val: 'custom', label: 'Custom (직접 설정)' },
       { val: 'freellmapi', label: '🌐 FreeLLMAPI (Dedicated)' },
-      { val: 'openrouter', label: '🌐 OpenRouter (Multi-Model)' }
+      { val: 'custom', label: '⚙️ OpenAI-compatible / Custom' }
     ];
     for (const opt of presetOptions) {
       const optionEl = presetSelect.createEl('option', { value: opt.val, text: opt.label });

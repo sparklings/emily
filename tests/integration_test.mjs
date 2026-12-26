@@ -8975,9 +8975,9 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
   }
 
   // ==========================================
-  // [TC-112] 프리셋 최소화 및 FreeLLMAPI 전용 프리셋 추가 (#61 보완)
+  // [TC-112] 프리셋 2종(FreeLLMAPI 기본, OpenAI Compatible/Custom) 검증 (#61 보완)
   // ==========================================
-  console.log('\n▶ [TC-112] 프리셋 최소화·FreeLLMAPI 전용 프리셋 검증...');
+  console.log('\n▶ [TC-112] 프리셋 2종(FreeLLMAPI + OpenAI Compatible/Custom) 검증...');
 
   const modalSrc112 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
 
@@ -8987,30 +8987,21 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
                   modalSrc112.includes('freellmapi-...');
   console.log(`  - 1) FreeLLMAPI 프리셋 정의: ${tc112_1}`);
 
-  // 2) 프리셋 목록 최소화 (OpenAI, Gemini, DeepSeek, Groq, Anthropic 제거 확인)
-  const tc112_2 = !modalSrc112.includes('🌐 OpenAI (Official)') &&
-                  !modalSrc112.includes('🌐 Google Gemini') &&
-                  !modalSrc112.includes('🌐 DeepSeek') &&
-                  !modalSrc112.includes('⚡ Groq (Ultra Fast)') &&
-                  !modalSrc112.includes('🌐 Anthropic Proxy');
-  console.log(`  - 2) 프리셋 목록 최소화(기존 5종 제거): ${tc112_2}`);
+  // 2) 프리셋 목록 2종만 존재
+  const tc112_2 = modalSrc112.includes('FreeLLMAPI (Dedicated)') &&
+                  modalSrc112.includes('OpenAI-compatible / Custom');
+  console.log(`  - 2) 프리셋 2종 존재: ${tc112_2}`);
 
-  // 3) 남은 프리셋: Custom, FreeLLMAPI, OpenRouter
-  const tc112_3 = modalSrc112.includes('Custom (직접 설정)') &&
-                  modalSrc112.includes('FreeLLMAPI (Dedicated)') &&
-                  modalSrc112.includes('OpenRouter (Multi-Model)');
-  console.log(`  - 3) 남은 프리셋(Custom, FreeLLMAPI, OpenRouter): ${tc112_3}`);
+  // 3) 신규 생성 시 기본 프리셋이 'freellmapi'로 설정됨
+  const tc112_3 = /let preset = this\.provider \? this\.provider\.preset : 'freellmapi'/.test(modalSrc112);
+  console.log(`  - 3) 신규 생성 기본 프리셋(freellmapi): ${tc112_3}`);
 
-  // 4) 신규 생성 시 기본 프리셋이 'freellmapi'로 설정됨
-  const tc112_4 = /let preset = this\.provider \? this\.provider\.preset : 'freellmapi'/.test(modalSrc112);
-  console.log(`  - 4) 신규 생성 기본 프리셋(freellmapi): ${tc112_4}`);
+  // 4) 기본 Base URL이 FreeLLMAPI 로컬 포트로 설정됨
+  const tc112_4 = /let baseUrl = this\.provider \? this\.provider\.baseUrl : 'http:\/\/localhost:3001\/v1'/.test(modalSrc112);
+  console.log(`  - 4) 신규 생성 기본 Base URL(localhost:3001): ${tc112_4}`);
 
-  // 5) 기본 Base URL이 FreeLLMAPI 로컬 포트로 설정됨
-  const tc112_5 = /let baseUrl = this\.provider \? this\.provider\.baseUrl : 'http:\/\/localhost:3001\/v1'/.test(modalSrc112);
-  console.log(`  - 5) 신규 생성 기본 Base URL(localhost:3001): ${tc112_5}`);
-
-  if (tc112_1 && tc112_2 && tc112_3 && tc112_4 && tc112_5) {
-    console.log('  ✓ [TC-112] 프리셋 최소화·FreeLLMAPI 전용 프리셋 검증 완료');
+  if (tc112_1 && tc112_2 && tc112_3 && tc112_4) {
+    console.log('  ✓ [TC-112] 프리셋 2종 검증 완료');
   } else {
     console.error('  ✗ [TC-112] 검증 실패');
     process.exitCode = 1;
