@@ -86,7 +86,7 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
 
     // Display Name Field
     const nameGroup = row1.createDiv({ cls: 'emily-form-group' });
-    nameGroup.createEl('label', { text: 'Display name (표시 이름) *', cls: 'emily-form-label' });
+    nameGroup.createEl('label', { text: t.settings.displayName, cls: 'emily-form-label' });
     const nameInput = nameGroup.createEl('input', {
       type: 'text',
       cls: 'emily-form-input',
@@ -140,7 +140,7 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
 
     // Preset Field
     const presetGroup = row2.createDiv({ cls: 'emily-form-group' });
-    presetGroup.createEl('label', { text: 'Provider preset (원클릭 자동완성) *', cls: 'emily-form-label' });
+    presetGroup.createEl('label', { text: t.settings.providerPreset, cls: 'emily-form-label' });
     const presetSelect = presetGroup.createEl('select', { cls: 'emily-form-select dropdown' });
     const presetOptions = [
       { val: 'freellmapi', label: '🌐 FreeLLMAPI (Dedicated)' },
@@ -217,15 +217,14 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     // 4. Row 3: API Key (Full Width with compact eye toggle)
     const keyGroup = formEl.createDiv({ cls: 'emily-form-group' });
     const keyLabelRow = keyGroup.createDiv({ cls: 'emily-form-label' });
-    keyLabelRow.createSpan({ text: 'API key' });
-    keyLabelRow.createSpan({ text: '로컬 Ollama/vLLM인 경우 공백 허용', cls: 'emily-form-label-hint' });
+    keyLabelRow.createSpan({ text: t.settings.apiKey });
 
     const keyWrapper = keyGroup.createDiv({ cls: 'emily-input-with-action' });
     const keyInput = keyWrapper.createEl('input', {
       type: 'password',
       cls: 'emily-form-input font-mono',
       value: apiKey,
-      attr: { placeholder: 'Enter API key (선택 사항)' }
+      attr: { placeholder: 'Enter API key' }
     });
     keyInput.addEventListener('input', (e) => {
       apiKey = (e.target as HTMLInputElement).value.trim();
@@ -258,8 +257,8 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     const updateAdvVisibility = () => {
       advToggleLeft.setText(
         this.isAdvancedOpen
-          ? '▼ 고급 옵션 접기 (Request method, Streaming, Headers)'
-          : '▶ 고급 옵션 펼치기 (Request method, Streaming, Headers)'
+          ? '▼ 고급 옵션'
+          : '▶ 고급 옵션'
       );
       if (this.isAdvancedOpen) {
         advToggleBar.addClass('is-open');
@@ -283,7 +282,7 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     methodGroup.createEl('label', { text: 'Network request method', cls: 'emily-form-label' });
     const methodSelect = methodGroup.createEl('select', { cls: 'emily-form-select dropdown text-xs' });
     const methodOpts = [
-      { val: 'requestUrl', label: 'Obsidian requestUrl (권장, CORS 우회)' },
+      { val: 'requestUrl', label: 'Obsidian requestUrl' },
       { val: 'fetch', label: 'Native fetch' }
     ];
     for (const opt of methodOpts) {
@@ -295,11 +294,11 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     });
 
     const streamGroup = advRow1.createDiv({ cls: 'emily-form-group' });
-    streamGroup.createEl('label', { text: 'Response streaming mode', cls: 'emily-form-label' });
+    streamGroup.createEl('label', { text: t.settings.streamingMode, cls: 'emily-form-label' });
     const streamSelect = streamGroup.createEl('select', { cls: 'emily-form-select dropdown text-xs' });
     const streamOpts = [
-      { val: 'sse', label: 'Server-Sent Events (SSE)' },
-      { val: 'chunk', label: 'Chunk Stream' }
+      { val: 'sse', label: 'SSE' },
+      { val: 'chunk', label: 'Chunked' }
     ];
     for (const opt of streamOpts) {
       const optionEl = streamSelect.createEl('option', { value: opt.val, text: opt.label });
@@ -312,7 +311,7 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     // Advanced Row 2: No stainless headers inline toggle
     const stainlessRow = advPanel.createDiv({ cls: 'emily-inline-toggle-row' });
     stainlessRow.createEl('label', {
-      text: 'No Stainless headers (Stainless SDK 메타 헤더 억제)',
+      text: t.settings.noStainlessHeaders,
       cls: 'text-xs'
     });
     new ToggleComponent(stainlessRow)

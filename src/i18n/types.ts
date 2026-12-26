@@ -134,6 +134,11 @@ export interface TranslationStrings {
     fetchModelsSuccessNotice: string;
     fetchModelsFailNotice: string;
     fetchModelsEmptyNotice: string;
+    displayName: string;
+    providerPreset: string;
+    apiKey: string;
+    streamingMode: string;
+    noStainlessHeaders: string;
     batchEnableModelsBtn: string;
     batchDisableModelsBtn: string;
     batchModelsEmptyNotice: string;
