@@ -8802,13 +8802,15 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
   // 2) 저장 경로에 연결 미검증 경고(테스트 없음/실패) 분기 존재
   const saveSection108 = modalSrc108.slice(modalSrc108.indexOf("saveBtn.addEventListener('click'"));
   const tc108_2 = saveSection108.includes('hasPassingTest') &&
-                  (saveSection108.includes('연결 테스트를 아직 실행하지 않았습니다') || saveSection108.includes('연결 테스트 실패'));
+                  (saveSection108.includes('saveConfirmNotTested') || saveSection108.includes('saveConfirmTestFailed'));
   console.log(`  - 2) 미검증/실패 경고 분기: ${tc108_2}`);
 
   // 3) 강제 저장/취소 확인 모달 존재 (경고 후 저장 진행은 명시적 확인 필요)
+  const koSrc108 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
   const tc108_3 = modalSrc108.includes('ProviderSaveConfirmModal') &&
-                  modalSrc108.includes('그래도 저장') &&
-                  modalSrc108.includes('취소');
+                  modalSrc108.includes('saveConfirmSaveAnyway') &&
+                  koSrc108.includes('그래도 저장') &&
+                  koSrc108.includes("saveConfirmCancel: '취소'");
   console.log(`  - 3) 강제 저장/취소 확인 모달: ${tc108_3}`);
 
   // 4) 동작 시뮬레이션: 테스트 결과에 따른 경고 판정
@@ -8916,7 +8918,63 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 110개 테스트) ===');
+  // ==========================================
+  // [TC-111] 코드 리뷰 보완 — P3 가드 무효화·i18n 적용·모델 중복 등록 방지 (#61)
+  // ==========================================
+  console.log('\n▶ [TC-111] P3 가드 무효화·i18n·중복 모델 방지 검증...');
+
+  const mainSrc111 = fs.readFileSync('src/main.ts', 'utf8');
+  const modalSrc111 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
+  const settingsTabSrc111 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
+  const typesSrc111 = fs.readFileSync('src/i18n/types.ts', 'utf8');
+  const koSrc111 = fs.readFileSync('src/i18n/locales/ko.ts', 'utf8');
+  const enSrc111 = fs.readFileSync('src/i18n/locales/en.ts', 'utf8');
+
+  // 1) 테스트 결과에 baseUrl·apiKey 스냅샷 저장(설정 탭·타입)
+  const tc111_1 = /baseUrl: prov\.baseUrl/.test(settingsTabSrc111) &&
+                  /apiKey: prov\.apiKey/.test(settingsTabSrc111) &&
+                  /baseUrl\?: string/.test(mainSrc111) &&
+                  /apiKey\?: string/.test(mainSrc111);
+  console.log(`  - 1) 테스트 결과에 baseUrl·apiKey 스냅샷: ${tc111_1}`);
+
+  // 2) 저장 시 스냅샷 불일치 → 결과 무효화(재경고)
+  const tc111_2 = modalSrc111.includes('isTestResultStale');
+  console.log(`  - 2) 스냅샷 불일치 시 가드 재경고(isTestResultStale): ${tc111_2}`);
+
+  // 3) 무효화 판정 시뮬레이션
+  function isTestResultStale111(result, cleanBaseUrl, cleanApiKey) {
+    if (!result) return true;
+    if ((result.baseUrl || '') !== cleanBaseUrl) return true;
+    if ((result.apiKey || '') !== (cleanApiKey || '')) return true;
+    return false;
+  }
+  const tc111_3 = isTestResultStale111(null, 'http://a', '') === true &&
+                  isTestResultStale111({ baseUrl: 'http://a', apiKey: '' }, 'http://b', '') === true &&
+                  isTestResultStale111({ baseUrl: 'http://a', apiKey: '' }, 'http://a', 'k') === true &&
+                  isTestResultStale111({ baseUrl: 'http://a', apiKey: 'k' }, 'http://a', 'k') === false;
+  console.log(`  - 3) 무효화 판정 시뮬레이션(URL·키 변경 감지): ${tc111_3}`);
+
+  // 4) fetchModels 병합 루프 내 중복 id 방지
+  const tc111_4 = /existingIds\.add\(id\);/.test(settingsTabSrc111);
+  console.log(`  - 4) 루프 내 existingIds.add(id): ${tc111_4}`);
+
+  // 5) P1·P3·P4 신규 문자열 i18n 키화 (types·ko·en 3파일)
+  const i18nKeys111 = ['batchEnableModelsBtn', 'batchDisableModelsBtn', 'batchModelsEmptyNotice',
+    'batchEnableNotice', 'batchDisableNotice', 'sampleModelsToggleLabel',
+    'saveConfirmTitle', 'saveConfirmSaveAnyway', 'saveConfirmCancel',
+    'saveConfirmNotTested', 'saveConfirmTestFailed'];
+  const missing111 = i18nKeys111.filter((k) => !typesSrc111.includes(`${k}:`) || !koSrc111.includes(`${k}:`) || !enSrc111.includes(`${k}:`));
+  const tc111_5 = missing111.length === 0;
+  console.log(`  - 5) i18n 키 11개 3파일 등록: ${tc111_5}${missing111.length > 0 ? ` (누락: ${missing111.join(',')})` : ''}`);
+
+  if (tc111_1 && tc111_2 && tc111_3 && tc111_4 && tc111_5) {
+    console.log('  ✓ [TC-111] 코드 리뷰 보완 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-111] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 111개 테스트) ===');
 
 }
 

@@ -134,6 +134,17 @@ export interface TranslationStrings {
     fetchModelsSuccessNotice: string;
     fetchModelsFailNotice: string;
     fetchModelsEmptyNotice: string;
+    batchEnableModelsBtn: string;
+    batchDisableModelsBtn: string;
+    batchModelsEmptyNotice: string;
+    batchEnableNotice: string;
+    batchDisableNotice: string;
+    sampleModelsToggleLabel: string;
+    saveConfirmTitle: string;
+    saveConfirmSaveAnyway: string;
+    saveConfirmCancel: string;
+    saveConfirmNotTested: string;
+    saveConfirmTestFailed: string;
     addChatModelBtn: string;
     editChatModelBtn: string;
     deleteChatModelBtn: string;

@@ -216,7 +216,7 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     const sampleModelsGroup = presetGroup.createDiv({ cls: 'emily-form-checkbox-row' });
     const sampleModelsToggle = new ToggleComponent(sampleModelsGroup);
     let injectSampleModels = false;
-    sampleModelsGroup.createSpan({ text: '샘플 모델 자동 추가', cls: 'text-xs' });
+    sampleModelsGroup.createSpan({ text: t.settings.sampleModelsToggleLabel, cls: 'text-xs' });
     sampleModelsToggle.setValue(injectSampleModels).onChange((val) => {
       injectSampleModels = val;
     });
@@ -496,14 +496,26 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
         };
 
         // (#59 P3) 저장 전 연결 검증: 테스트 결과가 없거나 실패한 경우 경고 표시 후
-        // [그래도 저장]/[취소] 선택 — 성공 이력이 있으면 바로 저장
+        // [그래도 저장]/[취소] 선택 — 성공 이력이 있으면 바로 저장.
+        // (#61) 테스트 시점 이후 baseUrl·apiKey가 변경되면 이전 결과는 무효로 보고 재경고.
         const testResult = this.plugin.providerTestResults.get(cleanId);
-        const hasPassingTest = Boolean(testResult && testResult.success);
+        const hasPassingTest = Boolean(
+          testResult &&
+          testResult.success &&
+          !this.isTestResultStale(testResult, cleanBaseUrl, apiKey.trim())
+        );
         if (!hasPassingTest) {
-          const warnMessage = testResult
-            ? `이 프로바이더의 마지막 연결 테스트가 실패했습니다. 저장해도 번역·교열이 동작하지 않을 수 있습니다. 그래도 저장하시겠습니까?`
-            : '이 프로바이더는 연결 테스트를 아직 실행하지 않았습니다. 저장 후 설정 화면에서 [연결 테스트]를 실행해 주세요. 그래도 저장하시겠습니까?';
-          new ProviderSaveConfirmModal(this.app, warnMessage, () => {
+          // (#61) 테스트 시점 이후 설정이 변경되면 이전 실패/미테스트 결과로 재경고
+          const isStaleOrChanged = testResult && this.isTestResultStale(testResult, cleanBaseUrl, apiKey.trim());
+          const warnMessage = testResult && !isStaleOrChanged
+            ? t.settings.saveConfirmTestFailed
+            : t.settings.saveConfirmNotTested;
+          new ProviderSaveConfirmModal(this.app, {
+            title: t.settings.saveConfirmTitle,
+            message: warnMessage,
+            confirmLabel: t.settings.saveConfirmSaveAnyway,
+            cancelLabel: t.settings.saveConfirmCancel
+          }, () => {
             void this.applyProviderSave(updatedProvider, isEdit, cleanId);
           }).open();
           return;
@@ -512,6 +524,19 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
         await this.applyProviderSave(updatedProvider, isEdit, cleanId);
       })();
     });
+  }
+
+  /**
+   * (#61) 연결 테스트 결과가 현재 입력값과 어긋났는지 판정합니다.
+   * 테스트 시점의 baseUrl·apiKey 스냅샷과 현재 입력이 다르면 stale로 간주해
+   * 이전 성공 이력이 저장 가드를 우회하지 않도록 합니다.
+   */
+  private isTestResultStale(
+    result: { baseUrl?: string; apiKey?: string },
+    cleanBaseUrl: string,
+    cleanApiKey: string
+  ): boolean {
+    return (result.baseUrl || '') !== cleanBaseUrl || (result.apiKey || '') !== (cleanApiKey || '');
   }
 
   /**
@@ -566,34 +591,38 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
  * 사용자가 [그래도 저장]/[취소]를 명시적으로 선택하게 한다.
  */
 export class ProviderSaveConfirmModal extends Modal {
-  private message: string;
+  private options: { title: string; message: string; confirmLabel: string; cancelLabel: string };
   private onConfirm: () => void;
 
-  constructor(app: App, message: string, onConfirm: () => void) {
+  constructor(
+    app: App,
+    options: { title: string; message: string; confirmLabel: string; cancelLabel: string },
+    onConfirm: () => void
+  ) {
     super(app);
-    this.message = message;
+    this.options = options;
     this.onConfirm = onConfirm;
   }
 
   onOpen() {
-    this.titleEl.setText('⚠ 연결 검증 경고');
+    this.titleEl.setText(this.options.title);
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl('p', {
-      text: this.message,
+      text: this.options.message,
       cls: 'text-sm'
     });
 
     const btnRow = contentEl.createDiv({ cls: 'emily-form-actions' });
 
     const cancelBtn = btnRow.createEl('button', {
-      text: '취소',
+      text: this.options.cancelLabel,
       cls: 'emily-btn-secondary text-xs'
     });
     cancelBtn.addEventListener('click', () => this.close());
 
     const saveAnywayBtn = btnRow.createEl('button', {
-      text: '그래도 저장',
+      text: this.options.confirmLabel,
       cls: 'emily-btn-cta text-xs'
     });
     saveAnywayBtn.addEventListener('click', () => {

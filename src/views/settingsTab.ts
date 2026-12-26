@@ -791,13 +791,13 @@ export class EmilySettingTab extends PluginSettingTab {
 
       // (#59 P4) 등록된 모델 전체를 일괄 활성화·비활성화하는 버튼
       const batchEnableModelsBtn = actionRow.createEl('button', {
-        text: '모두 활성화',
+        text: t.settings.batchEnableModelsBtn,
         cls: 'emily-btn-secondary text-xs'
       });
       batchEnableModelsBtn.addEventListener('click', () => {
         void (async () => {
           if ((prov.models || []).length === 0) {
-            new Notice('등록된 모델이 없습니다. 먼저 모델을 등록해 주세요.');
+            new Notice(t.settings.batchModelsEmptyNotice);
             return;
           }
           for (const m of prov.models) {
@@ -805,19 +805,19 @@ export class EmilySettingTab extends PluginSettingTab {
           }
           await this.plugin.saveSettings();
           this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
-          new Notice(`모든 모델을 활성화했습니다: ${prov.name}`);
+          new Notice(t.settings.batchEnableNotice.replace('{name}', prov.name));
           this.renderSettings(this.containerEl);
         })();
       });
 
       const batchDisableModelsBtn = actionRow.createEl('button', {
-        text: '모두 비활성화',
+        text: t.settings.batchDisableModelsBtn,
         cls: 'emily-btn-secondary text-xs'
       });
       batchDisableModelsBtn.addEventListener('click', () => {
         void (async () => {
           if ((prov.models || []).length === 0) {
-            new Notice('등록된 모델이 없습니다. 먼저 모델을 등록해 주세요.');
+            new Notice(t.settings.batchModelsEmptyNotice);
             return;
           }
           for (const m of prov.models) {
@@ -825,7 +825,7 @@ export class EmilySettingTab extends PluginSettingTab {
           }
           await this.plugin.saveSettings();
           this.plugin.getLLMClient().updateMultiConfig(this.plugin.settings);
-          new Notice(`모든 모델을 비활성화했습니다: ${prov.name}`);
+          new Notice(t.settings.batchDisableNotice.replace('{name}', prov.name));
           this.renderSettings(this.containerEl);
         })();
       });
@@ -854,6 +854,8 @@ export class EmilySettingTab extends PluginSettingTab {
               if (!existingIds.has(id)) {
                 existing.push({ id, displayName: id, enabled: true });
                 fetchedModelIds.push(id);
+                // (#61) 서버가 동일 id를 중복 반환해도 한 번만 등록되도록 즉시 갱신
+                existingIds.add(id);
               }
             }
             prov.models = existing;
@@ -898,7 +900,10 @@ export class EmilySettingTab extends PluginSettingTab {
             this.plugin.providerTestResults.set(prov.id, {
               success: res.success,
               latencyMs: res.latencyMs,
-              time: Date.now()
+              time: Date.now(),
+              // (#61) 테스트 시점 설정 스냅샷 — 변경 시 저장 가드 재경고
+              baseUrl: prov.baseUrl,
+              apiKey: prov.apiKey
             });
             if (res.success) {
               statusBadge.className = 'emily-badge is-success';
@@ -918,7 +923,9 @@ export class EmilySettingTab extends PluginSettingTab {
             this.plugin.providerTestResults.set(prov.id, {
               success: false,
               latencyMs: 0,
-              time: Date.now()
+              time: Date.now(),
+              baseUrl: prov.baseUrl,
+              apiKey: prov.apiKey
             });
             statusBadge.className = 'emily-badge is-error';
             statusBadge.setText(t.settings.providerStatusOffline);

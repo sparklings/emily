@@ -39,6 +39,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * `fetchModels` now detects FreeLLMAPI endpoints via the unified key prefix (`freellmapi-`) or the default port pattern (`:3001`) and uses the dedicated filter `GET /models?available=true` to list only models that can actually serve a request right now, falling back to the plain `GET /models` for older server versions (`llmClient.ts`).
   * Added `[TC-110]` integration test (110 tests).
 
+* **Code Review Fixes — Save-Guard Staleness, i18n, Duplicate Model Merge (#61)**:
+  * Provider connection test results now snapshot `baseUrl`/`apiKey`; saving a provider whose endpoint or key changed since the last test re-triggers the save-confirmation warning instead of silently trusting the old pass (`main.ts`, `settingsTab.ts`, `providerModal.ts`).
+  * The newly added P1/P3/P4 UI strings (batch enable/disable buttons and notices, sample-models toggle, save-confirmation modal) are now fully localized via 11 new i18n keys in `types.ts`/`ko.ts`/`en.ts`.
+  * `fetchModels` merge now de-duplicates model ids returned twice by the server (`existingIds.add(id)` inside the merge loop) (`settingsTab.ts`).
+  * Added `[TC-111]` integration test (111 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.

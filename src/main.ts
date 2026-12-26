@@ -28,8 +28,12 @@ export default class EmilyPlugin extends Plugin {
   /** 사이드바 및 단축키 실행 전체 작업 세션 히스토리 캐시 */
   private sessionHistory: RollingSessionData[] = [];
   private sessionCounter: number = 0;
-  /** (#59 P3) 프로바이더 연결 테스트 결과 공유 저장소 — 설정 탭·프로바이더 모달이 함께 조회 */
-  public providerTestResults: Map<string, { success: boolean; latencyMs: number; time: number }> = new Map();
+  /** (#59 P3) 프로바이더 연결 테스트 결과 공유 저장소 — 설정 탭·프로바이더 모달이 함께 조회.
+   * (#61) baseUrl·apiKey 스냅샷을 함께 저장해, 테스트 후 설정이 변경되면 저장 가드가 재경고한다. */
+  public providerTestResults: Map<
+    string,
+    { success: boolean; latencyMs: number; time: number; baseUrl?: string; apiKey?: string }
+  > = new Map();
 
   public getSessionHistory(): RollingSessionData[] {
     return this.sessionHistory;
