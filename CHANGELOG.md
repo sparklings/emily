@@ -45,6 +45,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * `fetchModels` merge now de-duplicates model ids returned twice by the server (`existingIds.add(id)` inside the merge loop) (`settingsTab.ts`).
   * Added `[TC-111]` integration test (111 tests).
 
+* **Preset Minimization & FreeLLMAPI Dedicated Preset (#61 Refinement)**:
+  * Minimized provider presets to 3 essential options: `Custom`, `FreeLLMAPI (Dedicated)`, and `OpenRouter (Multi-Model)` (removed OpenAI, Gemini, DeepSeek, Groq, Anthropic).
+  * Set `freellmapi` as the default preset with `http://localhost:3001/v1` base URL for new providers (`providerModal.ts`).
+  * Added `[TC-112]` integration test (112 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.

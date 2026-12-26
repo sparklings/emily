@@ -47,10 +47,10 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
         ? this.provider.name
         : (this.provider.id || '')
     ) : '';
-    let preset = this.provider ? this.provider.preset : 'custom';
+    let preset = this.provider ? this.provider.preset : 'freellmapi';
     let apiType = this.provider ? this.provider.apiType : 'OpenAI-compatible';
     let apiKey = this.provider ? (this.provider.apiKey || '') : '';
-    let baseUrl = this.provider ? this.provider.baseUrl : 'https://api.openai.com/v1';
+    let baseUrl = this.provider ? this.provider.baseUrl : 'http://localhost:3001/v1';
     let noStainlessHeaders = Boolean(this.provider?.noStainlessHeaders);
     let requestMethod: 'requestUrl' | 'fetch' = this.provider?.requestMethod || 'requestUrl';
     let streamingMode: 'sse' | 'chunk' = this.provider?.streamingMode || 'sse';
@@ -128,27 +128,13 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
       keyPlaceholder: string;
       defaultModels: Array<{ id: string; displayName: string; enabled: boolean }>;
     }> = {
-      openai: {
-        defaultId: 'openai-official',
-        defaultName: 'OpenAI Official',
-        baseUrl: 'https://api.openai.com/v1',
+      freellmapi: {
+        defaultId: 'freellmapi-dedicated',
+        defaultName: 'FreeLLMAPI Dedicated',
+        baseUrl: 'http://localhost:3001/v1',
         apiType: 'OpenAI-compatible',
-        keyPlaceholder: 'sk-proj-...',
-        defaultModels: [
-          { id: 'gpt-4o', displayName: 'GPT-4o', enabled: true },
-          { id: 'gpt-4o-mini', displayName: 'GPT-4o Mini', enabled: true }
-        ]
-      },
-      gemini: {
-        defaultId: 'gemini-google',
-        defaultName: 'Google Gemini',
-        baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: 'AIzaSy...',
-        defaultModels: [
-          { id: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', enabled: true },
-          { id: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', enabled: true }
-        ]
+        keyPlaceholder: 'freellmapi-...',
+        defaultModels: [] // 서버 동기화 위주로 변경
       },
       openrouter: {
         defaultId: 'openrouter',
@@ -160,37 +146,6 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
           { id: 'anthropic/claude-3.5-sonnet', displayName: 'Claude 3.5 Sonnet', enabled: true },
           { id: 'deepseek/deepseek-chat', displayName: 'DeepSeek V3', enabled: true }
         ]
-      },
-      deepseek: {
-        defaultId: 'deepseek-official',
-        defaultName: 'DeepSeek Official',
-        baseUrl: 'https://api.deepseek.com/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: 'sk-...',
-        defaultModels: [
-          { id: 'deepseek-chat', displayName: 'DeepSeek-V3', enabled: true },
-          { id: 'deepseek-reasoner', displayName: 'DeepSeek-R1 (Reasoner)', enabled: true }
-        ]
-      },
-      groq: {
-        defaultId: 'groq-cloud',
-        defaultName: 'Groq Cloud',
-        baseUrl: 'https://api.groq.com/openai/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: 'gsk_...',
-        defaultModels: [
-          { id: 'llama-3.3-70b-versatile', displayName: 'Llama 3.3 70B', enabled: true }
-        ]
-      },
-      anthropic: {
-        defaultId: 'anthropic-proxy',
-        defaultName: 'Anthropic Proxy',
-        baseUrl: 'https://api.anthropic.com/v1',
-        apiType: 'OpenAI-compatible',
-        keyPlaceholder: 'sk-ant-...',
-        defaultModels: [
-          { id: 'claude-3-5-sonnet-latest', displayName: 'Claude 3.5 Sonnet', enabled: true }
-        ]
       }
     };
 
@@ -200,12 +155,8 @@ export class ProviderModal extends Modal {  private plugin: EmilyPlugin;
     const presetSelect = presetGroup.createEl('select', { cls: 'emily-form-select dropdown' });
     const presetOptions = [
       { val: 'custom', label: 'Custom (직접 설정)' },
-      { val: 'openai', label: '🌐 OpenAI (Official)' },
-      { val: 'gemini', label: '🌐 Google Gemini' },
-      { val: 'openrouter', label: '🌐 OpenRouter (Multi-Model)' },
-      { val: 'deepseek', label: '🌐 DeepSeek' },
-      { val: 'groq', label: '⚡ Groq (Ultra Fast)' },
-      { val: 'anthropic', label: '🌐 Anthropic Proxy' }
+      { val: 'freellmapi', label: '🌐 FreeLLMAPI (Dedicated)' },
+      { val: 'openrouter', label: '🌐 OpenRouter (Multi-Model)' }
     ];
     for (const opt of presetOptions) {
       const optionEl = presetSelect.createEl('option', { value: opt.val, text: opt.label });
