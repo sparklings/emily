@@ -100,6 +100,8 @@ export class ProviderModal extends Modal {
     if (isEdit) {
       idInput.disabled = true;
       idInput.addClass('is-disabled');
+      // ID는 프로바이더 식별자·기기 바인딩 키로 사용되므로 생성 후 변경 불가 (#59 P2)
+      idInput.setAttribute('title', 'ID는 생성 후 변경할 수 없습니다.');
     } else {
       idInput.addEventListener('input', (e) => {
         id = (e.target as HTMLInputElement).value.trim();

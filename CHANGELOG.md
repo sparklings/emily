@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Editing an existing provider and switching presets now preserves user-entered values (`baseUrl`, `id`, `name`); only the key placeholder hint updates.
   * Added `[TC-106]` integration test (106 tests).
 
+* **Provider ID Immutable After Creation (#59 P2)**:
+  * Locked down P2 behavior with regression coverage: `id` input is disabled (with visual `is-disabled` state) when editing an existing provider and can only be set on creation, with the duplicate-ID guard retained; display `name` is independent of `id` (auto-sync from ID stops once the user edits the name manually).
+  * Added a hover hint on the locked ID field ("ID는 생성 후 변경할 수 없습니다.") (`providerModal.ts`).
+  * Added `[TC-107]` integration test (107 tests).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.

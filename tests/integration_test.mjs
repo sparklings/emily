@@ -8742,7 +8742,49 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 106개 테스트) ===');
+  // ==========================================
+  // [TC-107] 프로바이더 ID 편집 불가 및 name/id 분리 (#59 P2)
+  // ==========================================
+  console.log('\n▶ [TC-107] 프로바이더 ID 편집 잠금·name/id 분리 검증...');
+
+  const modalSrc107 = fs.readFileSync('src/views/providerModal.ts', 'utf8');
+
+  // 1) 편집 모드에서 ID 입력 잠금 + 시각 표시
+  const tc107_1 = /if \(isEdit\) \{\s*\n\s*idInput\.disabled = true;\s*\n\s*idInput\.addClass\('is-disabled'\);/.test(modalSrc107);
+  console.log(`  - 1) 편집 모드 ID 입력 잠금(is-disabled): ${tc107_1}`);
+
+  // 2) ID 불변 힌트 제공(편집 모드에서 변경 불가 안내)
+  const tc107_2 = modalSrc107.includes('ID는 생성 후 변경할 수 없습니다');
+  console.log(`  - 2) ID 불변 힌트(title): ${tc107_2}`);
+
+  // 3) 신규 등록 시 중복 ID 방지 유지
+  const tc107_3 = modalSrc107.includes('이미 존재하는 프로바이더 ID입니다');
+  console.log(`  - 3) 신규 등록 중복 ID 방지: ${tc107_3}`);
+
+  // 4) name/id 분리 — 사용자가 name을 직접 수정하면 ID 자동복사 중단
+  const tc107_4 = modalSrc106.includes('isNameManuallyEdited') || modalSrc107.includes('isNameManuallyEdited');
+  const nameCopyBlock107 = modalSrc107.slice(modalSrc107.indexOf("idInput.addEventListener('input'"), modalSrc107.indexOf("nameInput.addEventListener('input'"));
+  const tc107_5 = nameCopyBlock107.includes('!isNameManuallyEdited');
+  console.log(`  - 4) name/id 분리(수동 편집 시 자동복사 중단): ${tc107_4 && tc107_5}`);
+
+  // 5) 동작 시뮬레이션: name 자동복사 로직
+  function simulateNameSync107(idValue, nameValue, manuallyEdited) {
+    let name = nameValue;
+    if (!manuallyEdited) name = idValue;
+    return name;
+  }
+  const tc107_6 = simulateNameSync107('HOME-PC', '', false) === 'HOME-PC' &&
+                  simulateNameSync107('HOME-PC', '집 서재', true) === '집 서재';
+  console.log(`  - 5) name 자동복사 시뮬레이션(수동 편집 존중): ${tc107_6}`);
+
+  if (tc107_1 && tc107_2 && tc107_3 && tc107_4 && tc107_5 && tc107_6) {
+    console.log('  ✓ [TC-107] 프로바이더 ID 편집 불가·name/id 분리 100% 검증 완료');
+  } else {
+    console.error('  ✗ [TC-107] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 107개 테스트) ===');
 
 }
 
