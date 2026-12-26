@@ -736,6 +736,7 @@ export class EmilySettingTab extends PluginSettingTab {
         new Notice(t.settings.deleteProviderBtn + ' 이 프로바이더를 삭제하시겠습니까?');
         this.plugin.settings.providers = (this.plugin.settings.providers || []).filter((p) => p.id !== prov.id);
         this.expandedProviderIds.delete(prov.id);
+        this.plugin.providerTestResults.delete(prov.id);
 
         const remaining = this.plugin.settings.providers[0];
         if (this.plugin.settings.defaultProviderId === prov.id) {

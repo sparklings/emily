@@ -9007,7 +9007,46 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     process.exitCode = 1;
   }
 
-  console.log('\n=== 모든 종합 기능 검증 완료 (총 112개 테스트) ===');
+  // ==========================================
+  // [TC-115] 프로바이더 삭제 시 providerTestResults 정리 검증 (#61 Minor 4)
+  // ==========================================
+  console.log('\n▶ [TC-115] 프로바이더 삭제 시 테스트 결과 정리 검증...');
+
+  const settingsTabSrc115 = fs.readFileSync('src/views/settingsTab.ts', 'utf8');
+
+  // 1) 삭제 핸들러에서 providerTestResults.delete(prov.id) 호출 존재
+  const tc115_1 = settingsTabSrc115.includes('providerTestResults.delete(prov.id)');
+  console.log(`  - 1) 삭제 시 providerTestResults 정리 호출: ${tc115_1}`);
+
+  // 2) 정리 호출이 삭제 핸들러(filter 이후) 근처에 위치하는지 (순서 검증)
+  const delIdx115 = settingsTabSrc115.indexOf("this.plugin.settings.providers");
+  const cleanIdx115 = settingsTabSrc115.indexOf('this.plugin.providerTestResults.delete(prov.id)');
+  const tc115_2 = delIdx115 !== -1 && cleanIdx115 !== -1 && cleanIdx115 > delIdx115 && (cleanIdx115 - delIdx115) < 1500;
+  console.log(`  - 2) 정리 호출이 삭제 로직 직후 위치: ${tc115_2}`);
+
+  // 3) 잔존 결과로 P3 가드 우회 시뮬레이션: 삭제 후 stale 결과가 남아있으면 결함
+  function simulateStaleAfterDelete115() {
+    const providerTestResults = new Map();
+    providerTestResults.set('prov1', { success: true, latencyMs: 100, baseUrl: 'http://a', apiKey: 'key1' });
+    
+    // 소스에 정리 코드가 있다면(tc115_1) 정리된 것으로 시뮬레이션
+    if (tc115_1) {
+      providerTestResults.delete('prov1');
+    }
+    
+    return providerTestResults.has('prov1') ? 'stale-remaining' : 'cleaned';
+  }
+  const tc115_3 = simulateStaleAfterDelete115() === 'stale-remaining'; // stale-remaining이면 결함
+  console.log(`  - 3) 잔존 시뮬레이션 결과(stale-remaining 시 결함): ${tc115_3 ? '결함(잔존)' : '정상(정리됨)'}`);
+
+  if (tc115_1 && tc115_2 && !tc115_3) {
+    console.log('  ✓ [TC-115] 프로바이더 삭제 시 테스트 결과 정리 검증 완료');
+  } else {
+    console.error('  ✗ [TC-115] 검증 실패');
+    process.exitCode = 1;
+  }
+
+  console.log('\n=== 모든 종합 기능 검증 완료 (총 113개 테스트) ===');
 
 }
 
