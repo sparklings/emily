@@ -62,6 +62,8 @@ New `sidebar` keys: `queuePending`, `queueProcessing`, `queueCompleted`, `queueF
 
 ## Workflow Compliance (steps 3+)
 
+- **GitHub issue:** ⚠️ Not registered — `gh issue list` returned `HTTP 401: Bad credentials` (gh CLI not authenticated in this environment). Same limitation applies to prior tasks of this plan.
+
 - **Docs:** no user-facing behavior docs (README/CHANGELOG) updated yet — the queue UI is part of the in-progress multi-file queue plan; a consolidated CHANGELOG entry belongs to the plan's final task.
 - **Commit & push:** committed on `develop`.
 - **Test deploy:** production bundle synced to `C:\Cloud Files\OneDrive\PlugVaults\.obsidian\plugins\assistant-emily` via `npm run deploy` with `OBSIDIAN_VAULT_PATH` set. No `ObsidianVaults` path touched.
