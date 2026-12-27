@@ -663,32 +663,16 @@ export class EmilySidebarView extends ItemView {
     if (!this.promptTargetFileEl) return;
     const t = getTranslation(this.plugin.settings.language);
 
-    // If a pipeline task is actively running, lock the target document display
-    if (this.isExecuting && this.lockedTargetFile) {
+    // If a pipeline task is actively running, use the locked target file directly without any lock badge
+    const fileToDisplay = (this.isExecuting && this.lockedTargetFile) ? this.lockedTargetFile : this.plugin.getTargetMarkdownView()?.file;
+
+    if (fileToDisplay) {
       this.promptTargetFileEl.empty();
       this.promptTargetFileEl.removeClass('is-hidden');
-      this.promptTargetFileEl.addClass('is-locked');
-      this.promptTargetFileEl.createSpan({ text: '•', cls: 'emily-target-bullet' });
-      const lockedLabel = t.sidebar.targetLocked || 'Locked';
-      this.promptTargetFileEl.createSpan({
-        text: ` ${this.lockedTargetFile.name} (${lockedLabel})`,
-        cls: 'emily-target-name'
-      });
-      this.promptTargetFileEl.setAttribute(
-        'title',
-        t.sidebar.targetLockedTooltip.replace('{path}', this.lockedTargetFile.path)
-      );
-      return;
-    }
+      this.promptTargetFileEl.removeClass('is-locked');
 
-    this.promptTargetFileEl.removeClass('is-locked');
-    const target = this.plugin.getTargetMarkdownView();
-    if (target?.file) {
-      this.promptTargetFileEl.empty();
-      this.promptTargetFileEl.removeClass('is-hidden');
-
-      // Real-time selection vs entire document scope indicator
-      const sel = target.editor ? target.editor.getSelection() : '';
+      const target = !this.isExecuting ? this.plugin.getTargetMarkdownView() : null;
+      const sel = target && target.editor ? target.editor.getSelection() : '';
       const hasSelection = Boolean(sel && sel.trim().length > 0);
       const selSuffix = hasSelection
         ? ` (${t.sidebar.scopeSelectionBadge.replace('{count}', sel.length.toLocaleString())})`
@@ -696,10 +680,10 @@ export class EmilySidebarView extends ItemView {
 
       this.promptTargetFileEl.createSpan({ text: '•', cls: 'emily-target-bullet' });
       this.promptTargetFileEl.createSpan({
-        text: ` ${target.file.name}${selSuffix}`,
+        text: ` ${fileToDisplay.name}${selSuffix}`,
         cls: 'emily-target-name'
       });
-      this.promptTargetFileEl.setAttribute('title', target.file.path);
+      this.promptTargetFileEl.setAttribute('title', fileToDisplay.path);
     } else {
       this.promptTargetFileEl.empty();
       this.promptTargetFileEl.addClass('is-hidden');

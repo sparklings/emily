@@ -7227,35 +7227,17 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
     }
 
     function simulateUpdateTargetDocument(state, indicatorEl) {
-      if (state.isExecuting && state.lockedTargetFile) {
+      const fileToDisplay = (state.isExecuting && state.lockedTargetFile) ? state.lockedTargetFile : state.targetView?.file;
+      if (fileToDisplay) {
         indicatorEl.empty();
         indicatorEl.removeClass('is-hidden');
-        indicatorEl.addClass('is-locked');
+        indicatorEl.removeClass('is-locked');
         indicatorEl.createSpan({ text: '•', cls: 'emily-target-bullet' });
         indicatorEl.createSpan({
-          text: ` ${state.lockedTargetFile.name} (${lockedLabel})`,
+          text: ` ${fileToDisplay.name}`,
           cls: 'emily-target-name'
         });
-        indicatorEl.setAttribute('title', `${state.lockedTargetFile.path} (고정)`);
-        return;
-      }
-
-      indicatorEl.removeClass('is-locked');
-      const target = state.targetView;
-      if (target?.file) {
-        indicatorEl.empty();
-        indicatorEl.removeClass('is-hidden');
-
-        const sel = target.editor ? target.editor.getSelection() : '';
-        const hasSelection = Boolean(sel && sel.trim().length > 0);
-        const selSuffix = hasSelection ? ` (선택 영역 (${sel.length.toLocaleString()}자))` : '';
-
-        indicatorEl.createSpan({ text: '•', cls: 'emily-target-bullet' });
-        indicatorEl.createSpan({
-          text: ` ${target.file.name}${selSuffix}`,
-          cls: 'emily-target-name'
-        });
-        indicatorEl.setAttribute('title', target.file.path);
+        indicatorEl.setAttribute('title', fileToDisplay.path);
       } else {
         indicatorEl.empty();
         indicatorEl.addClass('is-hidden');
@@ -7294,8 +7276,8 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
       lockedTargetFile: { name: 'AI_Research.md', path: 'Notes/AI_Research.md' },
       isExecuting: true
     }, indicator);
-    const tc77_4 = indicator.hasClass('is-locked') &&
-                   indicator.children.some(c => c.textContent.includes('고정'));
+    const tc77_4 = !indicator.hasClass('is-locked') &&
+                   indicator.children.some(c => c.textContent.includes('AI_Research.md'));
 
     console.log('  - 1) 활성 문서 없을 때 "문서 없음" 박스 완전 제거 및 0px 은닉: ' + tc77_1);
     console.log('  - 2) 활성 문서 존재 시 버튼 직하단 미니멀 불릿 + 파일명 표시: ' + tc77_2);
