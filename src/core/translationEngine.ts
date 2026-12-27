@@ -5,6 +5,7 @@ import { TranslationOptions, TranslationResult } from '../types/translation';
 import { MarkdownFormatter } from './markdownFormatter';
 import { MarkdownMasker } from './markdownMasker';
 import { getTranslation } from '../i18n';
+import { TranslationJobQueue, TranslationJob } from './translationJobQueue';
 
 /**
  * 마크다운 문서 번역 및 1:1 병기를 전담하는 코어 파이프라인 엔진
@@ -25,9 +26,8 @@ interface TranslationStats {
 }
 
 export class TranslationEngine {
-  private client: LLMProxyClient;
-  private app: App;
-  private displayLanguage?: string;
+  private queue: TranslationJobQueue;
+  private currentJob: TranslationJob | null;
   private readonly CHUNK_SIZE_THRESHOLD = 1800;
   private readonly CHUNK_RETRY_LIMIT = 3;
   private readonly CHUNK_THROTTLE_MS = 250;
@@ -40,6 +40,20 @@ export class TranslationEngine {
     this.client = client;
     this.app = app;
     this.displayLanguage = displayLanguage;
+    this.queue = new TranslationJobQueue(app);
+    this.currentJob = null;
+  }
+
+  addJobToQueue(file: TFile, options: TranslationOptions): void {
+    this.queue.addJob(file, options);
+  }
+
+  async processNextJob(signal?: AbortSignal): Promise<TranslationJob | null> {
+    const job = this.queue.processNextJob(signal);
+    if (!job) return null;
+
+    this.currentJob = job;
+    return job;
   }
 
   /** UI 표시 언어 변경 동기화 */
