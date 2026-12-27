@@ -299,7 +299,7 @@ export const ko: TranslationStrings = {
     collapseAll: '제어 영역(옵션) 접기/펼치기 및 상단 이동',
     foldHistory: '이전 작업 결과 모두 접기/펼치기',
     historyLog: '작업 기록',
-    targetLocked: '작업 대상 고정',
+    targetLocked: '고정',
     targetLockedTooltip: '{path} (작업 진행 중 대상 문서 고정됨)',
     noActiveDoc: '열려있는 마크다운 문서 없음',
     newSession: '새 작업 세션 #',

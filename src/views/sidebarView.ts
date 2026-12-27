@@ -45,6 +45,15 @@ export function getISODateTimeString(date: Date = new Date()): string {
   return `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}${sign}${offH}:${offM}`;
 }
 
+export function formatFinishReason(reason?: string): string {
+  if (!reason) return 'completed';
+  const lower = reason.toLowerCase();
+  if (lower === 'stop' || lower === 'end_turn') {
+    return 'completed';
+  }
+  return reason;
+}
+
 export interface RollingSessionData {
   id: number;
   timestamp: string;
@@ -660,7 +669,7 @@ export class EmilySidebarView extends ItemView {
       this.promptTargetFileEl.removeClass('is-hidden');
       this.promptTargetFileEl.addClass('is-locked');
       this.promptTargetFileEl.createSpan({ text: '•', cls: 'emily-target-bullet' });
-      const lockedLabel = t.sidebar.targetLocked || 'Target Locked';
+      const lockedLabel = t.sidebar.targetLocked || 'Locked';
       this.promptTargetFileEl.createSpan({
         text: ` ${this.lockedTargetFile.name} (${lockedLabel})`,
         cls: 'emily-target-name'
@@ -2761,7 +2770,7 @@ export class EmilySidebarView extends ItemView {
     createMetaItem(grid1, t.sidebar.modelLabel, session.model);
     createMetaItem(grid1, t.sidebar.elapsedLabel, `${latencySec}s (${session.totalTimeMs}ms)`);
     createMetaItem(grid1, t.sidebar.speedLabel, `${session.tokensPerSec || 0} tokens/sec`);
-    createMetaItem(grid1, t.sidebar.finishReasonLabel, session.finishReason || 'stop');
+    createMetaItem(grid1, t.sidebar.finishReasonLabel, formatFinishReason(session.finishReason));
 
     if (session.responseId) {
       const displayId = session.responseId.length > 20 ? session.responseId.slice(0, 18) + '…' : session.responseId;

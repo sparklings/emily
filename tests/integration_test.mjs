@@ -7233,7 +7233,7 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
         indicatorEl.addClass('is-locked');
         indicatorEl.createSpan({ text: '•', cls: 'emily-target-bullet' });
         indicatorEl.createSpan({
-          text: ` ${state.lockedTargetFile.name} (작업 대상 고정)`,
+          text: ` ${state.lockedTargetFile.name} (${lockedLabel})`,
           cls: 'emily-target-name'
         });
         indicatorEl.setAttribute('title', `${state.lockedTargetFile.path} (고정)`);
@@ -7295,7 +7295,7 @@ Anthropic released Claude Code as a revolutionary agentic CLI tool.
       isExecuting: true
     }, indicator);
     const tc77_4 = indicator.hasClass('is-locked') &&
-                   indicator.children.some(c => c.textContent.includes('작업 대상 고정'));
+                   indicator.children.some(c => c.textContent.includes('고정'));
 
     console.log('  - 1) 활성 문서 없을 때 "문서 없음" 박스 완전 제거 및 0px 은닉: ' + tc77_1);
     console.log('  - 2) 활성 문서 존재 시 버튼 직하단 미니멀 불릿 + 파일명 표시: ' + tc77_2);

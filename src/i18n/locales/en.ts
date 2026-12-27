@@ -299,7 +299,7 @@ export const en: TranslationStrings = {
     collapseAll: 'Expand/Collapse Options and Scroll to Top',
     foldHistory: 'Expand/Collapse All History Sessions',
     historyLog: 'History Log',
-    targetLocked: 'Target Locked',
+    targetLocked: 'Locked',
     targetLockedTooltip: '{path} (Document target locked during execution)',
     noActiveDoc: 'No active markdown document',
     newSession: 'New Session #',
