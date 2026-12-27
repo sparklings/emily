@@ -62,7 +62,7 @@ New `sidebar` keys: `queuePending`, `queueProcessing`, `queueCompleted`, `queueF
 
 ## Workflow Compliance (steps 3+)
 
-- **GitHub issue:** ⚠️ Not registered — `gh issue list` returned `HTTP 401: Bad credentials` (gh CLI not authenticated in this environment). Same limitation applies to prior tasks of this plan.
+- **GitHub issue:** ✅ Registered — issue #67 (Multi-file Translation Queue & Chunk Checkpointing) was created and later **CLOSED** after the 5 tasks were completed; `gh` CLI is authenticated as account `sparklings`.
 
 - **Docs:** no user-facing behavior docs (README/CHANGELOG) updated yet — the queue UI is part of the in-progress multi-file queue plan; a consolidated CHANGELOG entry belongs to the plan's final task.
 - **Commit & push:** committed on `develop`.
