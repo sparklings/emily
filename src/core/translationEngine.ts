@@ -66,6 +66,44 @@ export class TranslationEngine {
   }
 
   /**
+   * runTranslation 실행에 사용할 번역 작업을 큐에서 확정합니다.
+   * 1) 재개(resume): 진행 중이던 동일 파일 작업이 있으면 그대로 이어받습니다.
+   * 2) 큐 처리: 해당 파일의 pending 작업을 processing으로 전환해 인계받습니다.
+   * 3) 단독 실행: 큐에 작업이 없는 기존 호출 경로(addJobToQueue 없이 runTranslation 직접 호출)를
+   *    지원하기 위해 작업을 등록한 뒤 인계받습니다 (기존 동작 호환 유지).
+   */
+  private resolveJobForRun(
+    activeFile: TFile,
+    options: TranslationOptions,
+    signal?: AbortSignal
+  ): TranslationJob {
+    if (
+      this.currentJob &&
+      this.currentJob.file.path === activeFile.path &&
+      this.currentJob.status === 'processing'
+    ) {
+      this.currentJob.options = options;
+      return this.currentJob;
+    }
+
+    const pendingJob = this.queue.getPendingJobs().find(j => j.file.path === activeFile.path);
+    if (pendingJob) {
+      this.queue.updateJobStatus(activeFile, 'processing');
+      pendingJob.options = options;
+      this.currentJob = pendingJob;
+      return pendingJob;
+    }
+
+    this.addJobToQueue(activeFile, options);
+    const job = this.queue.processNextJob(signal);
+    if (!job) {
+      throw new Error('No jobs in queue');
+    }
+    this.currentJob = job;
+    return job;
+  }
+
+  /**
    * 청크 단위 체크포인트를 저장합니다 (파일 경로 × 청크 인덱스 기준).
    * LLM 네트워크 오류(예: 502)로 번역이 중단된 경우, 재시작 시 이미 완료된
    * 청크를 재요청하지 않고 체크포인트에서 이어서 진행할 수 있도록 합니다.
@@ -172,6 +210,9 @@ export class TranslationEngine {
       throw abortError;
     }
 
+    // 0. 큐 통합: 이 실행에 사용할 번역 작업을 큐에서 확정 (pending → processing)
+    const job = this.resolveJobForRun(activeFile, options, signal);
+
     // 0-0. 타임스탬프 삭제 토글이 ON인 경우 번역/재번역 전 스크립트 타임스탬프 제거 및 문단 연결 선행 적용
     let preparedMarkdown = markdownContent;
     if (options.removeTimestamps) {
@@ -186,8 +227,12 @@ export class TranslationEngine {
     const chunks = this.splitIntoSmartChunks(contentToTranslate, this.CHUNK_SIZE_THRESHOLD);
     const totalChunks = chunks.length;
 
+    // 작업에 청크 배열을 동기화 (진행률 표시 및 재개 지점 계산에 사용)
+    job.chunks = chunks;
+
     let accumulatedTranslatedMarkdown = '';
     let processedChunkCount = 0;
+    let resumedChunkCount = 0;
     const stats: TranslationStats = {
       totalTimeMs: 0,
       promptTokens: 0,
@@ -198,49 +243,73 @@ export class TranslationEngine {
       failedChunkCount: 0
     };
 
-    for (let i = 0; i < totalChunks; i++) {
-      if (signal?.aborted) {
-        const abortError = new Error('Task was cancelled by the user.');
-        abortError.name = 'AbortError';
-        throw abortError;
+    try {
+      for (let i = 0; i < totalChunks; i++) {
+        if (signal?.aborted) {
+          const abortError = new Error('Task was cancelled by the user.');
+          abortError.name = 'AbortError';
+          throw abortError;
+        }
+
+        // 빈 청크 건너뛰기 (진행률 보정을 위해 실제 처리된 청크 카운터 사용)
+        const actualChunkIndex = processedChunkCount;
+        const chunk = chunks[i];
+        if (!chunk || !chunk.trim()) {
+          // 빈 청크는 건너뛰되 진행률 콜백은 아직 호출하지 않음
+          continue;
+        }
+
+        processedChunkCount++;
+
+        if (onProgress) {
+          // 실제 처리된 청크 수에 기반한 정확한 진행률 보고
+          onProgress(actualChunkIndex + 1, totalChunks);
+        }
+
+        // 체크포인트 확인: 이전 실행에서 저장된 결과가 있으면 LLM 재요청 없이 재사용
+        const cachedResult = this.loadChunkResult(job, i);
+        if (cachedResult !== null) {
+          resumedChunkCount++;
+          job.currentChunkIndex = i + 1;
+          job.lastChunkResult = cachedResult;
+          accumulatedTranslatedMarkdown += (accumulatedTranslatedMarkdown ? '\n\n' : '') + cachedResult.trim();
+          // [checkpoint] Chunk restored from in-memory cache; skipping LLM request.
+          continue;
+        }
+
+        // 청크 간 안전 스로틀링 (Inter-chunk Throttling): 연속 요청으로 인한 프록시 부하 방지
+        if (i > 0) {
+          await new Promise(resolve => window.setTimeout(resolve, this.CHUNK_THROTTLE_MS));
+        }
+
+        // 단일 청크 번역 (finish_reason === 'length' 시 폐기 후 청크 재분할 재요청)
+        const { restoredChunk, isValidTranslation } = await this.translateChunkWithTruncationRecovery(
+          chunk,
+          options,
+          customInstruction,
+          signal,
+          stats,
+          0
+        );
+
+        if (!isValidTranslation) {
+          // 검증 실패 청크 누적 — overwrite 전략의 품질 가드(비율 임계값)에 사용
+          stats.failedChunkCount++;
+        }
+
+        accumulatedTranslatedMarkdown += (accumulatedTranslatedMarkdown ? '\n\n' : '') + restoredChunk.trim();
+
+        // 체크포인트 저장: 검증을 통과한 청크만 저장해 재개 시 재번역 대상에서 제외
+        if (isValidTranslation) {
+          this.saveChunkResult(job, i, restoredChunk);
+        }
+        job.currentChunkIndex = i + 1;
+        job.lastChunkResult = restoredChunk;
       }
-
-      // 빈 청크 건너뛰기 (진행률 보정을 위해 실제 처리된 청크 카운터 사용)
-      const actualChunkIndex = processedChunkCount;
-      const chunk = chunks[i];
-      if (!chunk || !chunk.trim()) {
-        // 빈 청크는 건너뛰되 진행률 콜백은 아직 호출하지 않음
-        continue;
-      }
-
-      processedChunkCount++;
-
-      if (onProgress) {
-        // 실제 처리된 청크 수에 기반한 정확한 진행률 보고
-        onProgress(actualChunkIndex + 1, totalChunks);
-      }
-
-      // 청크 간 안전 스로틀링 (Inter-chunk Throttling): 연속 요청으로 인한 프록시 부하 방지
-      if (i > 0) {
-        await new Promise(resolve => window.setTimeout(resolve, this.CHUNK_THROTTLE_MS));
-      }
-
-      // 단일 청크 번역 (finish_reason === 'length' 시 폐기 후 청크 재분할 재요청)
-      const { restoredChunk, isValidTranslation } = await this.translateChunkWithTruncationRecovery(
-        chunk,
-        options,
-        customInstruction,
-        signal,
-        stats,
-        0
-      );
-
-      if (!isValidTranslation) {
-        // 검증 실패 청크 누적 — overwrite 전략의 품질 가드(비율 임계값)에 사용
-        stats.failedChunkCount++;
-      }
-
-      accumulatedTranslatedMarkdown += (accumulatedTranslatedMarkdown ? '\n\n' : '') + restoredChunk.trim();
+    } catch (err) {
+      // 실행 실패 시 작업 상태를 'failed'로 기록. 저장된 체크포인트는 재개 시 재사용을 위해 보존됨
+      this.queue.updateJobStatus(job.file, 'failed');
+      throw err;
     }
 
     if (signal?.aborted) {
@@ -294,6 +363,17 @@ export class TranslationEngine {
       originalMarkdown: markdownContent,
       chunksCount: totalChunks
     };
+
+    // 작업 완료 처리: 큐 상태 갱신, 체크포인트 캐시 정리(stale 재사용 방지), 현재 작업 해제
+    this.queue.updateJobStatus(job.file, 'completed');
+    this.chunkCache.delete(job.file.path);
+    if (this.currentJob && this.currentJob.file.path === job.file.path) {
+      this.currentJob = null;
+    }
+
+    if (resumedChunkCount > 0) {
+      // [checkpoint] Translation resumed from ${resumedChunkCount}/${totalChunks} checkpointed chunks.
+    }
 
     // 4. 보존 전략(Preservation Strategy) 파일 적용
     await this.applyPreservationStrategy(activeFile, markdownContent, finalTranslatedMarkdown, options, result, {
