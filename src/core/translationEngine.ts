@@ -26,8 +26,12 @@ interface TranslationStats {
 }
 
 export class TranslationEngine {
+  private client: LLMProxyClient;
+  private app: App;
+  private displayLanguage?: string;
   private queue: TranslationJobQueue;
   private currentJob: TranslationJob | null;
+  private chunkCache: Map<string, Map<number, string>> = new Map();
   private readonly CHUNK_SIZE_THRESHOLD = 1800;
   private readonly CHUNK_RETRY_LIMIT = 3;
   private readonly CHUNK_THROTTLE_MS = 250;
@@ -59,6 +63,31 @@ export class TranslationEngine {
   /** UI 표시 언어 변경 동기화 */
   setDisplayLanguage(lang?: string) {
     this.displayLanguage = lang;
+  }
+
+  /**
+   * 청크 단위 체크포인트를 저장합니다 (파일 경로 × 청크 인덱스 기준).
+   * LLM 네트워크 오류(예: 502)로 번역이 중단된 경우, 재시작 시 이미 완료된
+   * 청크를 재요청하지 않고 체크포인트에서 이어서 진행할 수 있도록 합니다.
+   * 동일 청크 인덱스에 재저장하면 기존 값을 덮어씁니다 (가장 최근 결과가 유효).
+   */
+  saveChunkResult(job: TranslationJob, chunkIndex: number, result: string): void {
+    const cacheKey = job.file.path;
+    if (!this.chunkCache.has(cacheKey)) {
+      this.chunkCache.set(cacheKey, new Map());
+    }
+    this.chunkCache.get(cacheKey)!.set(chunkIndex, result);
+  }
+
+  /**
+   * 저장된 청크 체크포인트를 조회합니다.
+   * @returns 저장된 청크 결과 문자열. 저장 이력이 없으면 null (빈 문자열 ''은 유효한 체크포인트)
+   */
+  loadChunkResult(job: TranslationJob, chunkIndex: number): string | null {
+    const cacheKey = job.file.path;
+    if (!this.chunkCache.has(cacheKey)) return null;
+    const chunkMap = this.chunkCache.get(cacheKey)!;
+    return chunkMap.get(chunkIndex) ?? null;
   }
 
   /**
