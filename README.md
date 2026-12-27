@@ -93,6 +93,7 @@ Open Obsidian **Settings ➔ Assistant Emily ➔ AI Providers**:
 * **프로바이더 등록 절차 간소화 (#66)**: 등록 시 강제 연결 검증 경고 모달 제거 — 즉시 저장, 연결 테스트는 필요 시 선택적으로 실행.
 * **프로바이더 모달 UI 정제 (#64)**: API type 읽기 전용 처리, 샘플 모델 자동 추가 토글 레이블 정렬 (사용자 정의 헤더 여백 정리 잔여).
 * **설정 UI 다국어화 (#63)**: 프로바이더 모달 레이블 `t.settings.*` 키화(ko/en), 괄호 병기·불필요 설명 제거.
+* **다중 파일 번역 큐 + 청크 체크포인트 (#67)**: `TranslationJobQueue` FIFO 순차 처리·파일별 상태(진행/완료/실패), 청크 단위 체크포인트(`saveChunkResult`/`loadChunkResult`)로 실패 시 남은 청크만 재전송, 사이드바에 파일별 진행률·취소/재시도 버튼 추가.
 * **프로바이더 삭제 시 테스트 결과 정리 (#61 Minor 4)**: `providerTestResults` 잔존 기록 제거로 가드 우회 방지.
 * **LLM 요청 안정성 (#44)**: 30초 요청 타임아웃 상시 적용, 2xx 비-JSON 응답 파싱 보호, abort 리스너·타이머 정리.
 * **수동 기기 식별자 로컬 전용 저장 (#43)**: `currentDeviceHostname`을 볼트 밖 `~/.assistant-emily-device.json`으로 이전(1회성 마이그레이션), 동기화 재유입 차단.
