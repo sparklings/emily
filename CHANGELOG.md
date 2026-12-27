@@ -73,9 +73,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Sidebar UI (`sidebarView.ts`): queue status container with per-job file name, chunk progress (`Chunks: X/Y`), cancel and retry buttons, plus i18n keys (`queuePending`/`queueProcessing`/`queueCompleted`/`queueFailed`/`queueCancelBtn`/`queueRetryBtn`/`noJobsInQueue`) in `types.ts`/`ko.ts`/`en.ts`.
   * Added `[TC-76]`-`[TC-78]` integration tests (queue FIFO/status, checkpoint resume, sidebar queue UI) and a 9-test sidebar view suite; `npm run check`, `npm run lint` and `npm test` all pass (115 TCs, exit 0; the only notes are pre-existing live-LLM network `fetch failed` cases TC-03/TC-04).
 
-* **Queue Empty-State Message Removed (#67 follow-up)**:
-  * When no translation jobs exist, the sidebar no longer renders the "대기열에 번역 작업이 없습니다 / No translation jobs in queue" empty-state notice; the whole queue status container is hidden instead of showing an unsolicited message.
-  * Removed the now-unused `noJobsInQueue` i18n key (`types.ts`/`ko.ts`/`en.ts`) and updated the sidebar view unit test to assert the container is absent when the queue is empty.
+* **Target Locked UI Removal (#68 follow-up)**:
+  * Removed the `(작업 대상 고정 / Locked)` label and `is-locked` badge from the target file indicator in the sidebar during active task execution; now, only the target file name is displayed for a cleaner look.
+  * Updated UI logic to consistently display the active target file regardless of execution state, removing the locked-specific render path.
+  * Updated `integration_test.mjs` verification to match the minimal UI.
 
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
