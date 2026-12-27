@@ -68,6 +68,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   * Connection testing remains available as an optional user-initiated action from the provider settings (`Connectivity Test`), not a prerequisite for registration.
   * Updated `[TC-108]` and added `[TC-117]`; integration suite now covers **115 tests**.
 
+* **Multi-file Translation Queue & Chunk Checkpointing (#67)**: New `TranslationJobQueue` (`translationJobQueue.ts`) runs translation jobs FIFO, one at a time, with per-file status (`pending`/`processing`/`completed`/`failed`) and job removal; `TranslationEngine.addJobToQueue()` / `processNextJob()` expose it (`translationEngine.ts`).
+  * Chunk-level checkpointing: each finished chunk is persisted with `saveChunkResult()` and restored by `loadChunkResult()`, so a failed/resumable job re-sends only the remaining chunks instead of the whole file (survives 502/network interruption). `runTranslation()` honours the queue and skips completed chunks.
+  * Sidebar UI (`sidebarView.ts`): queue status container with per-job file name, chunk progress (`Chunks: X/Y`), cancel and retry buttons, plus i18n keys (`queuePending`/`queueProcessing`/`queueCompleted`/`queueFailed`/`queueCancelBtn`/`queueRetryBtn`/`noJobsInQueue`) in `types.ts`/`ko.ts`/`en.ts`.
+  * Added `[TC-76]`-`[TC-78]` integration tests (queue FIFO/status, checkpoint resume, sidebar queue UI) and a 9-test sidebar view suite; `npm run check`, `npm run lint` and `npm test` all pass (115 TCs, exit 0; the only notes are pre-existing live-LLM network `fetch failed` cases TC-03/TC-04).
+
 ### Fixed
 * **Translation Save & Recovery Data-Loss Prevention (#54)**:
   * Overwrite strategy is now guarded against stale writes: before `vault.modify`, the engine re-reads the document and compares it with the content captured at translation start. If the document changed while the translation was running (user edits over the minutes-long run), the translation is saved to a new file instead of silently overwriting the user's edits, with a `Notice` (`staleConflictNotice`) explaining the conflict.
