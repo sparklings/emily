@@ -429,6 +429,14 @@ export class EmilySidebarView extends ItemView {
     const t = getTranslation(this.plugin.settings.language);
     const root = this.contentScrollEl ?? (this.containerEl.children[1] as HTMLElement) ?? this.containerEl;
 
+    const allJobs = this.queue.getAllJobs();
+
+    // Nothing to show: hide the queue area entirely instead of an empty-state message
+    if (allJobs.length === 0) {
+      root.querySelector('.emily-queue-status-container')?.remove();
+      return;
+    }
+
     // Find or create the queue status container
     let queueContainer: HTMLElement;
     const existing = root.querySelector('.emily-queue-status-container');
@@ -439,7 +447,6 @@ export class EmilySidebarView extends ItemView {
       queueContainer = root.createDiv({ cls: 'emily-queue-status-container' });
     }
 
-    const allJobs = this.queue.getAllJobs();
     const pendingJobs = allJobs.filter(job => job.status === 'pending');
     const processingJobs = allJobs.filter(job => job.status === 'processing');
     const completedJobs = allJobs.filter(job => job.status === 'completed');
@@ -525,11 +532,6 @@ export class EmilySidebarView extends ItemView {
         };
         retryBtn.title = t.sidebar.queueRetryBtn;
       });
-    }
-
-    // Empty state
-    if (allJobs.length === 0) {
-      queueContainer.createSpan({ text: t.sidebar.noJobsInQueue, cls: 'emily-queue-empty' });
     }
   }
 

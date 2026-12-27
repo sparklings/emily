@@ -460,7 +460,6 @@ export const ko: TranslationStrings = {
     queueFailed: '실패',
     queueCancelBtn: '작업 취소',
     queueRetryBtn: '작업 재시도',
-    noJobsInQueue: '대기열에 번역 작업이 없습니다',
     opRunningDesc: 'AI {op} 연산 진행 중...',
     opCompletedDesc: '{op} 연산 완료 ({time}ms, {speed} t/s)',
     opProofRunningDesc: 'AI 교열 분석 및 개선 제안 연산 중...',

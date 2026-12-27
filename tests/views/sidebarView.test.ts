@@ -85,11 +85,11 @@ function createView(queue?: TranslationJobQueue): { view: EmilySidebarView; root
 }
 
 describe('EmilySidebarView.renderQueueStatus', () => {
-  test('renders empty state when queue has no jobs', () => {
+  test('renders no queue container when queue has no jobs', () => {
     const { view, root } = createView();
     view.renderQueueStatus();
-    expect(root.findFirst('emily-queue-status-container')).not.toBeNull();
-    expect(root.allText()).toContain('No translation jobs in queue');
+    expect(root.findFirst('emily-queue-status-container')).toBeNull();
+    expect(root.allText()).not.toContain('No translation jobs in queue');
   });
 
   test('renders pending job with chunk progress and cancel button', () => {

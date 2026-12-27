@@ -460,7 +460,6 @@ export const en: TranslationStrings = {
     queueFailed: 'Failed',
     queueCancelBtn: 'Cancel job',
     queueRetryBtn: 'Retry job',
-    noJobsInQueue: 'No translation jobs in queue',
     opRunningDesc: 'AI {op} in progress...',
     opCompletedDesc: '{op} completed ({time}ms, {speed} t/s)',
     opProofRunningDesc: 'AI proofreading analysis in progress...',

@@ -458,7 +458,6 @@ export interface TranslationStrings {
     queueFailed: string;
     queueCancelBtn: string;
     queueRetryBtn: string;
-    noJobsInQueue: string;
     opRunningDesc: string;
     opCompletedDesc: string;
     opProofRunningDesc: string;
