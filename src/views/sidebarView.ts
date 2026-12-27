@@ -15,6 +15,7 @@ import {
 } from '../types/translation';
 import { ProofreadDiffModal } from './proofreadDiffModal';
 import { TranslationDiffModal } from './translationDiffModal';
+import { TranslationJobQueue } from '../core/translationJobQueue';
 import { detectDocumentLanguage, isSameLanguage } from '../core/languageDetector';
 import { PromptBuilder } from '../api/promptBuilder';
 import { MarkdownFormatter } from '../core/markdownFormatter';
@@ -79,6 +80,7 @@ export interface RollingSessionData {
 
 export class EmilySidebarView extends ItemView {
   private plugin: EmilyPlugin;
+  private queue: TranslationJobQueue;
 
   // Rolling Sessions State
   private sessionCounter: number = 0;
@@ -136,6 +138,7 @@ export class EmilySidebarView extends ItemView {
   constructor(leaf: WorkspaceLeaf, plugin: EmilyPlugin) {
     super(leaf);
     this.plugin = plugin;
+    this.queue = new TranslationJobQueue(this.plugin.app);
     this.initOptionsFromSettings();
   }
 
@@ -415,8 +418,142 @@ export class EmilySidebarView extends ItemView {
     this.activeFormContainerEl = this.contentScrollEl.createDiv({ cls: 'emily-active-form-container' });
     this.renderActiveForm(this.activeFormContainerEl, t);
 
+    // 5. Queue Management Status (Pending/Processing/Completed jobs with chunk tracking)
+    this.renderQueueStatus();
+
     // 4. Sidebar Floating Navigator (Docked inside sidebar at bottom-right)
     this.renderSidebarNavigator(container);
+  }
+
+  public renderQueueStatus(): void {
+    const t = getTranslation(this.plugin.settings.language);
+    const root = this.contentScrollEl ?? (this.containerEl.children[1] as HTMLElement) ?? this.containerEl;
+
+    // Find or create the queue status container
+    let queueContainer: HTMLElement;
+    const existing = root.querySelector('.emily-queue-status-container');
+    if (existing) {
+      queueContainer = existing as HTMLElement;
+      queueContainer.empty();
+    } else {
+      queueContainer = root.createDiv({ cls: 'emily-queue-status-container' });
+    }
+
+    const allJobs = this.queue.getAllJobs();
+    const pendingJobs = allJobs.filter(job => job.status === 'pending');
+    const processingJobs = allJobs.filter(job => job.status === 'processing');
+    const completedJobs = allJobs.filter(job => job.status === 'completed');
+    const failedJobs = allJobs.filter(job => job.status === 'failed');
+
+    // Display pending jobs
+    if (pendingJobs.length > 0) {
+      const pendingSection = queueContainer.createDiv({ cls: 'emily-queue-section' });
+      const pendingHeader = pendingSection.createDiv({ cls: 'emily-queue-section-header' });
+      pendingHeader.createSpan({ text: `${t.sidebar.queuePending} (${pendingJobs.length})`, cls: 'emily-queue-badge emily-queue-pending' });
+
+      const pendingBody = pendingSection.createDiv({ cls: 'emily-queue-section-body is-collapsed' });
+      pendingHeader.addEventListener('click', () => this.toggleAccordion(pendingHeader, pendingBody));
+
+      pendingJobs.forEach((job, idx) => {
+        const jobEl = pendingBody.createDiv({ cls: 'emily-queue-job' });
+        jobEl.createSpan({ text: `Job ${idx + 1}: ${job.file.name}`, cls: 'emily-queue-job-name' });
+
+        // Chunk progress
+        if (job.chunks && job.chunks.length > 0) {
+          const chunkInfo = jobEl.createDiv({ cls: 'emily-queue-chunk-info' });
+          chunkInfo.createSpan({ text: `Chunks: ${job.currentChunkIndex + 1}/${job.chunks.length}`, cls: 'emily-queue-chunk-count' });
+        }
+
+        // Cancel button
+        const cancelBtn = jobEl.createEl('button', { text: '✕', cls: 'emily-queue-cancel-btn' });
+        cancelBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.cancelJob(job.file);
+        };
+        cancelBtn.title = t.sidebar.queueCancelBtn;
+      });
+    }
+
+    // Display processing jobs
+    if (processingJobs.length > 0) {
+      const processingSection = queueContainer.createDiv({ cls: 'emily-queue-section' });
+      processingJobs.forEach((job, idx) => {
+        const jobEl = processingSection.createDiv({ cls: 'emily-queue-job is-processing' });
+        jobEl.createSpan({ text: `Job ${idx + 1}: ${job.file.name} — ${t.sidebar.queueProcessing}`, cls: 'emily-queue-job-name' });
+        if (job.chunks && job.chunks.length > 0) {
+          const chunkInfo = jobEl.createDiv({ cls: 'emily-queue-chunk-info' });
+          chunkInfo.createSpan({ text: `Chunk ${job.currentChunkIndex + 1}/${job.chunks.length}`, cls: 'emily-queue-chunk-count' });
+        }
+        // Retry button for failed/processing
+        const retryBtn = jobEl.createEl('button', { text: '⟳', cls: 'emily-queue-retry-btn' });
+        retryBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.retryJob(job.file);
+        };
+        retryBtn.title = t.sidebar.queueRetryBtn;
+      });
+    }
+
+    // Display completed jobs
+    if (completedJobs.length > 0) {
+      const completedSection = queueContainer.createDiv({ cls: 'emily-queue-section' });
+      completedJobs.forEach((job, idx) => {
+        const jobEl = completedSection.createDiv({ cls: 'emily-queue-job is-completed' });
+        jobEl.createSpan({ text: `Job ${idx + 1}: ${job.file.name} — ${t.sidebar.queueCompleted}`, cls: 'emily-queue-job-name' });
+        if (job.chunks && job.chunks.length > 0) {
+          const chunkInfo = jobEl.createDiv({ cls: 'emily-queue-chunk-info' });
+          chunkInfo.createSpan({ text: `Chunks: ${job.currentChunkIndex}/${job.chunks.length}`, cls: 'emily-queue-chunk-count' });
+        }
+      });
+    }
+
+    // Display failed jobs
+    if (failedJobs.length > 0) {
+      const failedSection = queueContainer.createDiv({ cls: 'emily-queue-section' });
+      failedJobs.forEach((job, idx) => {
+        const jobEl = failedSection.createDiv({ cls: 'emily-queue-job is-failed' });
+        jobEl.createSpan({ text: `Job ${idx + 1}: ${job.file.name} — ${t.sidebar.queueFailed}`, cls: 'emily-queue-job-name' });
+        if (job.chunks && job.chunks.length > 0) {
+          const chunkInfo = jobEl.createDiv({ cls: 'emily-queue-chunk-info' });
+          chunkInfo.createSpan({ text: `Chunk ${job.currentChunkIndex}/${job.chunks.length}`, cls: 'emily-queue-chunk-count' });
+        }
+        // Retry button
+        const retryBtn = jobEl.createEl('button', { text: '⟳', cls: 'emily-queue-retry-btn' });
+        retryBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.retryJob(job.file);
+        };
+        retryBtn.title = t.sidebar.queueRetryBtn;
+      });
+    }
+
+    // Empty state
+    if (allJobs.length === 0) {
+      queueContainer.createSpan({ text: t.sidebar.noJobsInQueue, cls: 'emily-queue-empty' });
+    }
+  }
+
+  /**
+   * Cancel (remove) a queued translation job by file.
+   * If the job is currently processing, the running task is aborted first.
+   */
+  public cancelJob(file: TFile): void {
+    if (this.queue.getJobStatus(file) === 'processing') {
+      this.currentAbortController?.abort();
+    }
+    this.queue.removeJob(file);
+    this.renderQueueStatus();
+  }
+
+  /**
+   * Retry a failed (or stuck) translation job by resetting it to 'pending'.
+   * Completed chunks are preserved so the engine resumes from its checkpoint.
+   */
+  public retryJob(file: TFile): void {
+    const job = this.queue.getAllJobs().find((j) => j.file.path === file.path);
+    if (!job) return;
+    this.queue.updateJobStatus(file, 'pending');
+    this.renderQueueStatus();
   }
 
   public onTaskFinished() {

@@ -59,6 +59,14 @@ export class TranslationJobQueue {
     }
   }
 
+  /**
+   * Remove (cancel) a job from the queue by file.
+   * No-op when the file has no queued job.
+   */
+  removeJob(file: TFile): void {
+    this.jobs.delete(file.path);
+  }
+
   clear(): void {
     this.jobs.clear();
   }

@@ -452,6 +452,13 @@ export interface TranslationStrings {
     detectDoneDesc: string;
     runningChunkDesc: string;
     chunkSplitInfo: string;
+    queuePending: string;
+    queueProcessing: string;
+    queueCompleted: string;
+    queueFailed: string;
+    queueCancelBtn: string;
+    queueRetryBtn: string;
+    noJobsInQueue: string;
     opRunningDesc: string;
     opCompletedDesc: string;
     opProofRunningDesc: string;
